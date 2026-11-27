@@ -1,7 +1,8 @@
 //! PF-4: aliasing, top-end response and CPU of the Standard and Circuit models at 1x, 2x and 4x, with
 //! ADAA off and on, through the plugin's own oversampled core (multirate -> model -> multirate).
 //!
-//! `cargo run --release --example adaa_matrix`. Tones are coherent (a whole number of cycles in the
+//! `cargo run --release --example adaa_matrix` (about 15 minutes), or `-- circuit` for the Circuit rows
+//! only (about a minute). Tones are coherent (a whole number of cycles in the
 //! analysis window), so every harmonic and every folded component sits on its own bin: alias energy is
 //! the output energy minus the harmonics (folded ones from the downsampler's transition band included)
 //! and the band below 20 Hz (Goertzel bins, Parseval), relative
@@ -119,7 +120,8 @@ fn main() {
     const HOT: f64 = 2.0;
     const QUIET: f64 = 0.01;
     println!("model   engine    rate adaa  alias 3k  alias 7k alias 12k | H2 1k  H3 1k | 15 kHz  20 kHz (quiet, re 1 kHz) | cpu % (mono)");
-    for circuit in [false, true] {
+    let circuit_only = std::env::args().nth(1).as_deref() == Some("circuit");
+    for circuit in [false, true].into_iter().filter(|&c| c || !circuit_only) {
         for (model, (name, _)) in MODELS.iter().enumerate() {
             for factor in [1usize, 2, 4] {
                 for adaa in [false, true] {
