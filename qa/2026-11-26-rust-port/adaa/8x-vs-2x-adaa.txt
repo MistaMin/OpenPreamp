@@ -1,0 +1,64 @@
+A. Aliasing, worst of 3k/7k/12k (dB re the fundamental), +6 | +12 dBFS into the model
+                      8x         2x-adaa          2x-off
+Brit      -105.1 | -81.2   -57.9 | -41.6   -49.9 | -25.7
+N-Type    -300.5 | -73.1   -62.8 | -36.9   -41.4 | -31.7
+FSF        -69.2 | -52.0   -46.6 | -41.2   -31.6 | -22.0
+A-Type     -97.9 | -63.9   -60.6 | -48.5   -40.2 | -32.2
+
+B. Harmonics at 1 kHz, +6 dBFS (dB re the fundamental)
+           8x H2     H3  2x-adaa H2     H3
+Brit       -36.2  -15.9       -36.2  -15.9
+N-Type     -36.7  -16.9       -36.7  -16.9
+FSF        -56.3  -13.8       -56.3  -13.8
+A-Type     -48.2  -20.1       -48.2  -20.1
+
+C. Hot highs: fundamental level of 2x-adaa minus 8x (dB)
+             7k +6    12k +6    18k +6    7k +12   12k +12   18k +12
+Brit         +0.05     +0.16     +0.34     +0.06     +0.18     +0.41
+N-Type       +0.05     +0.08     -0.03     -0.08     -0.28     -0.91
+FSF          -0.02     -0.12     -0.38     -0.02     -0.12     -0.37
+A-Type       -0.02     -0.07     -0.24     -0.04     -0.15     -0.38
+
+D. Quiet response (-40 dBFS), re 1 kHz (dB): 8x, and 2x-adaa minus 8x
+Brit     8x 10k -0.006 15k -0.010 20k -0.014 | diff -0.003 -0.007 -0.022
+N-Type   8x 10k -0.807 15k -1.741 20k -2.739 | diff -0.063 -0.251 -0.646
+FSF      8x 10k -1.297 15k -2.319 20k -3.247 | diff -0.075 -0.247 -0.546
+A-Type   8x 10k -0.006 15k -0.009 20k -0.014 | diff -0.003 -0.007 -0.023
+
+E. Twin tone 19k + 20k, each at 0 dBFS into the model (+6 dBFS peak together): products re one tone (dB)
+                    d2 1k  d3 18k  d3 21k    rest
+Brit    8x          -36.0   -18.1   -18.1   -32.0
+Brit    2x-adaa     -35.0   -19.0   -19.0   -34.2
+Brit    2x-off      -36.0   -18.1   -18.1   -28.6
+N-Type  8x          -28.1   -18.4   -19.0   -29.3
+N-Type  2x-adaa     -37.5   -19.0   -19.8   -31.0
+N-Type  2x-off      -27.5   -18.2   -19.1   -24.5
+FSF     8x          -52.3   -16.3   -16.8   -31.8
+FSF     2x-adaa     -51.5   -16.3   -17.0   -30.4
+FSF     2x-off      -51.7   -16.1   -16.9   -26.6
+A-Type  8x          -50.7   -25.5   -25.5   -31.6
+A-Type  2x-adaa     -87.8   -23.6   -23.8   -31.5
+A-Type  2x-off      -50.7   -25.4   -25.5   -28.1
+
+F. Whole-spectrum difference from 8x (dB re the output), worst over every hot signal
+Brit    2x-adaa  -25.9 (p12-18000)   2x-off  -19.2 (p12-18000)
+N-Type  2x-adaa  -12.6 (p12-12000)   2x-off  -14.8 (p12-12000)
+FSF     2x-adaa  -25.2 (twin)   2x-off  -14.1 (p12-18000)
+A-Type  2x-adaa  -27.3 (p12-18000)   2x-off  -20.1 (p12-18000)
+F'. Spectrum difference from 8x, 20 Hz to 21.6 kHz (dB re the output), worst over the hot signals
+Brit    2x-adaa  -25.9 (p12-18000)   2x-off  -19.3 (p12-18000)
+N-Type  2x-adaa  -19.9 (p12-18000)   2x-off  -21.8 (p12-18000)
+FSF     2x-adaa  -25.2 (twin)   2x-off  -14.1 (p12-18000)
+A-Type  2x-adaa  -27.3 (p12-18000)   2x-off  -20.1 (p12-18000)
+
+D'. Quiet 20 kHz re 1 kHz minus 8x (dB): 2x-adaa, 2x-off
+Brit     -0.022 -0.008
+N-Type   -0.646 -0.632
+FSF      -0.546 -0.532
+A-Type   -0.023 -0.009
+
+E'. Twin tone, everything except the tones and d2/d3, below 21.6 kHz (dB re one tone)
+Brit    8x  -34.8   2x-adaa  -36.9   2x-off  -29.7   
+N-Type  8x  -31.6   2x-adaa  -33.2   2x-off  -25.1   
+FSF     8x  -33.9   2x-adaa  -31.7   2x-off  -27.1   
+A-Type  8x  -34.6   2x-adaa  -34.1   2x-off  -29.2   

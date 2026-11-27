@@ -286,14 +286,16 @@ impl CurveAdaa {
         self.previous = 0.0;
     }
 
+    /// The curve's mean over the straight line from the previous input to this one, and the step;
+    /// `Err(value)` on the first sample after a reset.
     #[inline]
-    pub fn process(&mut self, input: f64, curve: &IntegratedCurve) -> f64 {
+    fn average(&mut self, input: f64, curve: &IntegratedCurve) -> Result<(f64, f64), f64> {
         let current = curve.evaluate(input);
         if !self.initialized {
             self.previous = input;
             self.cached = current;
             self.initialized = true;
-            return current.value;
+            return Err(current.value);
         }
         let old = self.previous;
         let prior = self.cached;
@@ -307,7 +309,26 @@ impl CurveAdaa {
         } else {
             (current.integral - prior.integral) / delta
         };
-        (average + 0.5 * delta).clamp(curve.lower_safety_bound(), curve.upper_safety_bound())
+        Ok((average, delta))
+    }
+
+    #[inline]
+    pub fn process(&mut self, input: f64, curve: &IntegratedCurve) -> f64 {
+        match self.average(input, curve) {
+            Ok((average, delta)) => (average + 0.5 * delta).clamp(curve.lower_safety_bound(), curve.upper_safety_bound()),
+            Err(value) => value,
+        }
+    }
+
+    /// Plain first-order ADAA: the mean of the whole curve, identity included, so the output never
+    /// leaves the curve's range. It averages two samples of a clean signal; the caller restores the
+    /// top end (see `reduced::Emphasis`).
+    #[inline]
+    pub fn mean(&mut self, input: f64, curve: &IntegratedCurve) -> f64 {
+        match self.average(input, curve) {
+            Ok((average, _)) => average.clamp(curve.lower_safety_bound(), curve.upper_safety_bound()),
+            Err(value) => value,
+        }
     }
 }
 

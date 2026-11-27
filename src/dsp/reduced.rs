@@ -5,7 +5,7 @@
 // The fitted coefficients and constants exactly as the fit and 1.3.0's C++ wrote them.
 #![allow(clippy::excessive_precision, clippy::approx_constant)]
 
-use super::adaa::{CurveAdaa, IntegratedCurve, Mode, Residual};
+use super::adaa::{CurveAdaa, IntegratedCurve};
 use std::f64::consts::PI;
 
 struct Model {
@@ -46,6 +46,7 @@ struct Spec {
     input_core: bool,
     output_core: bool,
     weights: [f64; 10],
+    pre_share: [f64; 2],
 }
 
 impl Spec {
@@ -74,6 +75,7 @@ impl Spec {
             input_core: model != 0,
             output_core: model != 0,
             weights: m.weights,
+            pre_share: PRE_SHARE[model],
         };
         if model == 1 {
             s.coupling_charge_hz = p[12].exp();
@@ -224,10 +226,12 @@ pub struct Coefficients {
     coupling_d: f64,
     envelope_release: f64,
     response_g: [f64; 10],
+    emphasis: [Emphasis; 2],
 }
 
 impl Coefficients {
-    fn new(rate: f64, spec: Spec) -> Self {
+    /// `rate` is the session rate times `factor`.
+    fn new(rate: f64, factor: usize, spec: Spec) -> Self {
         let g = |hz: f64| {
             let t = PI * hz / rate;
             t / (1.0 + t)
@@ -248,13 +252,14 @@ impl Coefficients {
             coupling_d: PI * spec.coupling_charge_hz / rate,
             envelope_release: (-1.0 / (rate * spec.coupling_release)).exp(),
             response_g,
+            emphasis: if factor > 1 { let p = EMPHASIS_POLE[usize::from(factor > 2)]; spec.pre_share.map(|share| Emphasis::new(p, share)) } else { Default::default() },
             spec,
         }
     }
 }
 
 /// The four models (Brit, N-Type, FSF, A-Type) at the session rate times 1, 2 and 4, each with its ADAA
-/// tables (ADAA runs at every rate).
+/// tables and top-end filters (ADAA runs at every rate; the method is chosen per model and rate).
 pub struct Bank {
     coefficients: Vec<Coefficients>,
 }
@@ -264,7 +269,7 @@ impl Bank {
         let mut coefficients = Vec::with_capacity(12);
         for rate_index in 0..3 {
             for model in 0..4 {
-                coefficients.push(Coefficients::new(session_rate * (1 << rate_index) as f64, Spec::for_model(model)));
+                coefficients.push(Coefficients::new(session_rate * (1 << rate_index) as f64, 1 << rate_index, Spec::for_model(model)));
             }
         }
         Self { coefficients }
@@ -281,18 +286,63 @@ impl Bank {
     }
 }
 
-/// One bounded stage. At 1x, 1.3.0's ADAA (so 1x nulls against it); oversampled, the Standard
-/// engine's residual ADAA with its overdrive blend, which keeps a hot top end from slipping past the
-/// clipper (the plain method lets an 18 kHz tone at +12 dBFS through up to 5 dB louder at 2x).
+/// Pole of the top-end restoring filters at 2x and at 4x. Closer to 1 is flatter in the audio band
+/// (0.9 and 0.8 leave -0.014 dB at 20 kHz over both stages) but rings longer at the oversampled Nyquist.
+const EMPHASIS_POLE: [f64; 2] = [0.9, 0.8];
+
+/// Per model and stage: the share of the top-end correction applied before the clip; the rest comes
+/// after it. Measured choices (qa/2026-11-26-rust-port, ADAA section):
+/// - Brit, N-Type, A-Type: all of it before the first clip and after the second, so nothing boosted
+///   sits between the clips (a boost there drives the second clip harder and it aliases more).
+/// - FSF: its second stage stays linear, so the first clip gets the split that keeps a hot top end
+///   at its level without ADAA: two thirds before (the input is read as straight lines between
+///   samples), one third after (the mean over one sample).
+const PRE_SHARE: [[f64; 2]; 4] = [[1.0, 0.0], [1.0, 0.0], [2.0 / 3.0, 0.0], [1.0, 0.0]];
+
+/// Plain ADAA averages two samples of a clean signal: cos(w/2), -2.0 dB at 20 kHz at 2x for each
+/// stage. Two one-pole filters around the clip undo it: together (1 + p) / (1 + p z^-1), which also
+/// takes back the half sample of delay. Unlike the residual split, a hot top end cannot pass
+/// around the clipper.
+#[derive(Clone, Copy, Default)]
+struct Emphasis {
+    /// Pole of the filter before the clip; the filter after it cancels this pole with a zero.
+    q: f64,
+    p: f64,
+    gain: f64,
+}
+
+impl Emphasis {
+    fn new(p: f64, share: f64) -> Self {
+        // A one-pole boost has |H|^2 = 1 / (1 - k c), c = 1 - cos w, k = 2 q / (1 + q)^2; the share
+        // divides k, so both filters keep the shape of the whole correction.
+        let k = share * 2.0 * p / ((1.0 + p) * (1.0 + p));
+        let q = if k > 1e-9 { (1.0 - k - (1.0 - 2.0 * k).sqrt()) / k } else { 0.0 };
+        Self { q, p, gain: (1.0 + p) / (1.0 + q) }
+    }
+}
+
+/// ADAA state of one clip stage.
+#[derive(Default, Clone, Copy)]
+struct Stage {
+    adaa: CurveAdaa,
+    pre: f64,
+    post_x: f64,
+    post_y: f64,
+}
+
+/// One bounded stage. At 1x, 1.3.0's ADAA (so 1x nulls against it). Oversampled: the plain mean of
+/// the whole curve between top-end filters set per model and rate (see [`Emphasis`]).
 #[inline(always)]
-fn clip(stage: &Clip, x: f64, adaa: bool, factor: usize, plain: &mut CurveAdaa, residual: &mut Residual) -> f64 {
+fn clip(stage: &Clip, e: &Emphasis, x: f64, adaa: bool, factor: usize, s: &mut Stage) -> f64 {
     match (adaa, factor) {
         (false, _) => stage.process(x),
-        (true, 1) => plain.process(x, &stage.integrated),
+        (true, 1) => s.adaa.process(x, &stage.integrated),
         _ => {
-            // The clip's small-signal slope is 1 by construction (offset and slope normalised).
-            let e = stage.integrated.evaluate(x);
-            residual.step(x, e.value, e.integral, 1.0, Mode::On)
+            s.pre = (1.0 + e.q) * x - e.q * s.pre;
+            let mean = s.adaa.mean(s.pre, &stage.integrated);
+            s.post_y = e.gain * (mean + e.q * s.post_x) - e.p * s.post_y;
+            s.post_x = mean;
+            s.post_y
         }
     }
 }
@@ -312,10 +362,8 @@ pub struct Kernel {
     model: usize,
     factor: usize,
     use_adaa: bool,
-    first_adaa: CurveAdaa,
-    second_adaa: CurveAdaa,
-    first_residual: Residual,
-    second_residual: Residual,
+    first: Stage,
+    second: Stage,
     input_state: f64,
     coupling_state: f64,
     output_state: f64,
@@ -337,10 +385,8 @@ impl Kernel {
         self.output_state = 0.0;
         self.envelope = 0.0;
         self.response = [0.0; 10];
-        self.first_adaa.reset();
-        self.second_adaa.reset();
-        self.first_residual.reset();
-        self.second_residual.reset();
+        self.first = Stage::default();
+        self.second = Stage::default();
     }
 
     #[inline]
@@ -351,7 +397,7 @@ impl Kernel {
         }
         let c = bank.get(self.model, self.factor);
         let mut v = if c.spec.input_core { c.input.process(x, &mut self.input_state) } else { highpass(x, &mut self.input_state, c.input_g) };
-        v = clip(&c.first, v, self.use_adaa, self.factor, &mut self.first_adaa, &mut self.first_residual);
+        v = clip(&c.first, &c.emphasis[0], v, self.use_adaa, self.factor, &mut self.first);
         if c.spec.coupling_charge_hz > 0.0 {
             // Reduced transistor input loading: a passive quadratic port with an explicit
             // trapezoidal solution, no runtime Newton solve.
@@ -370,7 +416,7 @@ impl Kernel {
         } else {
             v = highpass(v, &mut self.coupling_state, c.coupling_g);
         }
-        v = clip(&c.second, v, self.use_adaa, self.factor, &mut self.second_adaa, &mut self.second_residual);
+        v = clip(&c.second, &c.emphasis[1], v, self.use_adaa, self.factor, &mut self.second);
         v = if c.spec.output_core { c.output.process(v, &mut self.output_state) } else { highpass(v, &mut self.output_state, c.output_g) };
         // fitted linear response: a weighted sum of one-pole high passes
         // summed in two lanes (even, odd) as the 1.6.x NEON path did, so the result is bit-identical
@@ -380,5 +426,47 @@ impl Kernel {
             odd += c.spec.weights[i + 1] * highpass(v, &mut self.response[i + 1], c.response_g[i + 1]);
         }
         even + odd
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tone(bank: &Bank, k: &mut Kernel, hz: f64, rate: f64, n: usize) -> Vec<f64> {
+        (0..n).map(|i| k.process(bank, 0.01 * (2.0 * PI * hz * i as f64 / rate).sin())).collect()
+    }
+
+    fn rms(y: &[f64]) -> f64 {
+        (y.iter().map(|v| v * v).sum::<f64>() / y.len() as f64).sqrt()
+    }
+
+    #[test]
+    fn oversampled_adaa_keeps_a_quiet_top_end() {
+        let bank = Bank::new(48000.0);
+        for model in 0..4 {
+            for factor in [2usize, 4] {
+                let level = |adaa: bool| {
+                    let mut k = Kernel::default();
+                    k.configure(model, factor, adaa);
+                    // 20 kHz: 4.8 samples a cycle at 2x, so 48000 samples hold whole cycles.
+                    rms(&tone(&bank, &mut k, 20000.0, 48000.0 * factor as f64, 96000)[48000..])
+                };
+                let db = 20.0 * (level(true) / level(false)).log10();
+                assert!(db.abs() < 0.05, "model {model} {factor}x: {db} dB");
+            }
+        }
+    }
+
+    #[test]
+    fn a_model_switch_leaves_no_adaa_state() {
+        let bank = Bank::new(48000.0);
+        let mut used = Kernel::default();
+        used.configure(1, 2, true);
+        tone(&bank, &mut used, 5000.0, 96000.0, 1000);
+        used.configure(3, 4, true);
+        let mut fresh = Kernel::default();
+        fresh.configure(3, 4, true);
+        assert_eq!(tone(&bank, &mut used, 5000.0, 192000.0, 1000), tone(&bank, &mut fresh, 5000.0, 192000.0, 1000));
     }
 }
