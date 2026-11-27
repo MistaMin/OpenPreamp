@@ -1,0 +1,369 @@
+{
+  "schema_version": 1,
+  "tool": "openplugin-port 1.0.0-beta",
+  "source": {
+    "format": "vst3",
+    "path": "/Volumes/Developer/OpenGrid/OpenPreamp/build-release/OpenPreamp_artefacts/Release/VST3/OpenPreamp.vst3",
+    "index": 0,
+    "count": 1,
+    "bundle_id": "com.OpenGrid.OpenPreamp"
+  },
+  "plugin": {
+    "name": "OpenPreamp",
+    "vendor": "OpenGrid",
+    "version": "1.3.0",
+    "ids": {
+      "clap": null,
+      "vst3": {
+        "class_id": "ABCDEF019182FAEB4F5072654F705072",
+        "controller_class_id": "ABCDEF011234ABCD4F5072654F705072",
+        "category": "Audio Module Class",
+        "sub_categories": "Fx",
+        "class_flags": 0,
+        "sdk_version": "VST 3.8.0",
+        "single_component": false,
+        "module_info": false,
+        "module_info_class": null
+      },
+      "au": null,
+      "aax": null
+    }
+  },
+  "states": [
+    {
+      "name": "default",
+      "kind": "default",
+      "location": null,
+      "blobs": [
+        {
+          "role": "vst3-component",
+          "file": "openpreamp.vst3.blobs/000-default.vst3-component.bin",
+          "bytes": 1139,
+          "fnv1a64": "773eb92b1e8afa8d"
+        }
+      ],
+      "params": [
+        {
+          "id": 771791643,
+          "name": "Preamp Type",
+          "plain": 0.25,
+          "normalized": 0.25
+        },
+        {
+          "id": 717628562,
+          "name": "Preamp Pad",
+          "plain": 0.5,
+          "normalized": 0.5
+        },
+        {
+          "id": 771381088,
+          "name": "Preamp Gain",
+          "plain": 0.3333333432674408,
+          "normalized": 0.3333333432674408
+        },
+        {
+          "id": 294585481,
+          "name": "Preamp Bypass",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 973560936,
+          "name": "Modeled Preamp",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 873230368,
+          "name": "Output Gain",
+          "plain": 0.5,
+          "normalized": 0.5
+        },
+        {
+          "id": 936709708,
+          "name": "Legacy 4x Oversampling",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 330200324,
+          "name": "VU Source",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 290493682,
+          "name": "Right / Side Input Gain",
+          "plain": 0.3333333432674408,
+          "normalized": 0.3333333432674408
+        },
+        {
+          "id": 1300337714,
+          "name": "Right / Side Output Gain",
+          "plain": 0.5,
+          "normalized": 0.5
+        },
+        {
+          "id": 1054643135,
+          "name": "Mid / Side",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 462099667,
+          "name": "High Pass",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 356364677,
+          "name": "Low Pass",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 376662928,
+          "name": "Input Cuts",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 273901469,
+          "name": "Link L/R Gains",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 330410208,
+          "name": "Mono Maker",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 258258747,
+          "name": "Mono Maker Frequency",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 1209101516,
+          "name": "Meter Mode",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 2109248395,
+          "name": "Circuit Engine",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 1499042716,
+          "name": "Preamp Oversampling",
+          "plain": 0.6666666865348816,
+          "normalized": 0.6666666865348816
+        },
+        {
+          "id": 1652833657,
+          "name": "Input / Output Gain Compensation",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 1209320035,
+          "name": "Meter Type",
+          "plain": 0.10000000149011612,
+          "normalized": 0.10000000149011612
+        },
+        {
+          "id": 962573612,
+          "name": "RMS +3",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 264765665,
+          "name": "RMS Weighting",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 1652125811,
+          "name": "Bypass",
+          "plain": 0.0,
+          "normalized": 0.0
+        }
+      ],
+      "notes": []
+    },
+    {
+      "name": "set",
+      "kind": "set",
+      "location": null,
+      "blobs": [
+        {
+          "role": "vst3-component",
+          "file": "openpreamp.vst3.blobs/001-set.vst3-component.bin",
+          "bytes": 1149,
+          "fnv1a64": "ed6154b9f934e228"
+        }
+      ],
+      "params": [
+        {
+          "id": 771791643,
+          "name": "Preamp Type",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 717628562,
+          "name": "Preamp Pad",
+          "plain": 0.5,
+          "normalized": 0.5
+        },
+        {
+          "id": 771381088,
+          "name": "Preamp Gain",
+          "plain": 0.3333333432674408,
+          "normalized": 0.3333333432674408
+        },
+        {
+          "id": 294585481,
+          "name": "Preamp Bypass",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 973560936,
+          "name": "Modeled Preamp",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 873230368,
+          "name": "Output Gain",
+          "plain": 0.5,
+          "normalized": 0.5
+        },
+        {
+          "id": 936709708,
+          "name": "Legacy 4x Oversampling",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 330200324,
+          "name": "VU Source",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 290493682,
+          "name": "Right / Side Input Gain",
+          "plain": 0.5,
+          "normalized": 0.5
+        },
+        {
+          "id": 1300337714,
+          "name": "Right / Side Output Gain",
+          "plain": 0.5,
+          "normalized": 0.5
+        },
+        {
+          "id": 1054643135,
+          "name": "Mid / Side",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 462099667,
+          "name": "High Pass",
+          "plain": 0.25,
+          "normalized": 0.25
+        },
+        {
+          "id": 356364677,
+          "name": "Low Pass",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 376662928,
+          "name": "Input Cuts",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 273901469,
+          "name": "Link L/R Gains",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 330410208,
+          "name": "Mono Maker",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 258258747,
+          "name": "Mono Maker Frequency",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 1209101516,
+          "name": "Meter Mode",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 2109248395,
+          "name": "Circuit Engine",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 1499042716,
+          "name": "Preamp Oversampling",
+          "plain": 1.0,
+          "normalized": 1.0
+        },
+        {
+          "id": 1652833657,
+          "name": "Input / Output Gain Compensation",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 1209320035,
+          "name": "Meter Type",
+          "plain": 0.10000000149011612,
+          "normalized": 0.10000000149011612
+        },
+        {
+          "id": 962573612,
+          "name": "RMS +3",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 264765665,
+          "name": "RMS Weighting",
+          "plain": 0.0,
+          "normalized": 0.0
+        },
+        {
+          "id": 1652125811,
+          "name": "Bypass",
+          "plain": 0.0,
+          "normalized": 0.0
+        }
+      ],
+      "notes": []
+    }
+  ],
+  "notes": [
+    "program list \"Factory Presets\": 1 programs but no program-change parameter and no program data"
+  ]
+}

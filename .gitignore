@@ -30,3 +30,7 @@ qa/**/*.png
 qa/**/*.ppm
 qa/**/*.rpp
 qa/**/*.reapeaks
+
+# Rust build (OpenPluginSDK)
+target/
+.cargo/
