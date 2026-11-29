@@ -9,9 +9,24 @@ extracted from HybridEQ. Four preamp models, two independent processing streams,
 and a compact resizable interface - without a parametric EQ or separate
 harmonics engine.
 
-**1.1.2 release.** [Latest packaged release: 1.1.2](https://github.com/MistaMin/OpenPreamp/releases/tag/v1.1.2) ·
-[Illustrated PDF manual](output/pdf/OpenPreamp-User-Manual.pdf) ·
-[Online manual](Docs/UserManual.md) · [Version history](CHANGELOG.md)
+## Version 1.4.0
+
+- Rebuilt in Rust on OpenPluginSDK. Sessions and automation made with 1.3.0 load.
+- **No plugin window in this version:** a host shows its generic parameter list. The pictures on this page show the 1.3.0 interface, which is not in 1.4.0. Keep [1.3.0](https://github.com/MistaMin/OpenPreamp/releases/tag/v1.3.0) if you need it.
+- The Circuit engine keeps its anti-aliasing at 2x and 4x.
+- macOS, Windows and Linux builds from one source.
+
+## Download
+
+| Platform | File | Formats |
+|---|---|---|
+| macOS 11 or later, Apple silicon and Intel | [OpenPreamp-1.4.0-macos.pkg](https://github.com/MistaMin/OpenPreamp/releases/download/v1.4.0/OpenPreamp-1.4.0-macos.pkg) | VST3, Audio Unit, CLAP, LV2, AAX |
+| Windows 10 or later, x64 | [OpenPreamp-1.4.0-windows-x64-setup.exe](https://github.com/MistaMin/OpenPreamp/releases/download/v1.4.0/OpenPreamp-1.4.0-windows-x64-setup.exe) | VST3, CLAP, LV2 |
+| Linux x86_64, glibc 2.35 or later | [OpenPreamp-1.4.0-linux-x86_64.tar.gz](https://github.com/MistaMin/OpenPreamp/releases/download/v1.4.0/OpenPreamp-1.4.0-linux-x86_64.tar.gz) | VST3, CLAP, LV2 |
+
+The macOS installer is signed with a Developer ID and notarized by Apple, and its AAX plug-in is PACE-signed for Pro Tools. The Windows installer is not code-signed. There is no standalone app, no Windows ARM64 build and no Linux aarch64 build of 1.4.0. The Linux archive unpacks to `usr/lib/vst3`, `usr/lib/clap` and `usr/lib/lv2`.
+
+[Release notes](RELEASE_NOTES.md) · [Online manual](Docs/UserManual.md) · [Version history](CHANGELOG.md)
 
 ## Shape the drive, choose the model
 
@@ -22,7 +37,7 @@ harmonics engine.
   **HQ:** full component networks; the factory default engine.
 - Explicit **1x / 2x / 4x** oversampling for every engine. Initial rates are 1x
   for Standard/Circuit and 2x for HQ; a manual rate choice is then retained. 2x uses IIR; 4x uses FIR resampling.
-- **ADAA** runs at 1x for Standard and Circuit, and turns off at 2x/4x.
+- **ADAA** runs at 1x for Standard and Circuit; from 1.4.0 Circuit keeps it at 2x and 4x.
   HQ does not use ADAA. 1.1.2 upgrades to HybridEQ's Residual ADAA architecture for transparent high-end response (<0.005 dB change at 20 kHz). Legacy sessions retain their previous rate settings.
 - Independent **input and output trims**, shared **PAD**, and **L/R LINK**.
 - **GAIN COMPENSATION** moves input/output inversely, independently of L/R Link.
@@ -50,37 +65,11 @@ The [tube preamp plan](Docs/TUBE_PREAMP_ENGINEERING_PLAN.md) is retained and def
 
 ## Install
 
-### macOS
-The Mac package ([OpenPreamp-1.1.2-macOS.dmg](https://github.com/MistaMin/OpenPreamp/releases/download/v1.1.2/OpenPreamp-1.1.2-macOS.dmg) / [OpenPreamp-1.1.2-Installer.pkg](https://github.com/MistaMin/OpenPreamp/releases/download/v1.1.2/OpenPreamp-1.1.2-Installer.pkg)) contains universal **Apple Silicon and Intel** versions of
-**VST3, Audio Unit, CLAP, LV2 and AAX**, for **macOS 11 or later**, plus the illustrated
-manual and complete license notices. Quit your DAW, open the PKG inside the DMG,
-and follow Installer. Administrator authorization is required.
+- **macOS:** quit your DAW, open the `.pkg` and follow Installer (administrator authorization is required). It installs to `/Library/Audio/Plug-Ins/` (VST3, Components, CLAP, LV2) and `/Library/Application Support/Avid/Audio/Plug-Ins/` (AAX), over an installed 1.3.0.
+- **Windows:** run the setup program and choose the formats. It installs to `Common Files\VST3`, `Common Files\CLAP` and `Common Files\LV2`.
+- **Linux:** unpack the archive and copy the three folders under `usr/lib` to `/usr/lib` or to `~/.vst3`, `~/.clap` and `~/.lv2`.
 
-| Format | System folder |
-|---|---|
-| VST3 | `/Library/Audio/Plug-Ins/VST3/` |
-| AU | `/Library/Audio/Plug-Ins/Components/` |
-| CLAP | `/Library/Audio/Plug-Ins/CLAP/` |
-| LV2 | `/Library/Audio/Plug-Ins/LV2/` |
-| AAX | `/Library/Application Support/Avid/Audio/Plug-Ins/` |
-| Standalone | `/Applications/OpenPreamp.app` |
-
-After installing, a dialog lists matching older/current copies in your user
-plugin folders and asks whether to move them to Trash. **Move to Trash** is
-the default. Newer copies, renamed comparison plugins and other accounts are
-left alone. Unattended installs keep user copies; review them later using
-`/Library/Application Support/OpenGrid/OpenPreamp/Check User Copies.command`.
-Restart your DAW and rescan. See [installer details](Docs/MAC_INSTALLER.md).
-
-### Windows & Linux
-- **Windows x64:** [OpenPreamp-1.1.2-windows-x86_64.zip](https://github.com/MistaMin/OpenPreamp/releases/download/v1.1.2/OpenPreamp-1.1.2-windows-x86_64.zip) ([SHA-256](https://github.com/MistaMin/OpenPreamp/releases/download/v1.1.2/OpenPreamp-1.1.2-windows-x86_64.zip.sha256)). Copy `plugins/VST3`, `plugins/CLAP` and `plugins/LV2` into the system plug-in folders. `Standalone/OpenPreamp.exe` is the app. The manual and licenses are in the zip.
-- **Windows ARM64:** [OpenPreamp-1.1.2-windows-arm64.zip](https://github.com/MistaMin/OpenPreamp/releases/download/v1.1.2/OpenPreamp-1.1.2-windows-arm64.zip) ([SHA-256](https://github.com/MistaMin/OpenPreamp/releases/download/v1.1.2/OpenPreamp-1.1.2-windows-arm64.sha256)). Copy `plugins/VST3`, `plugins/CLAP` and `plugins/LV2` into the system plug-in folders. `Standalone/OpenPreamp.exe` is the app.
-- **Linux x86_64:** [OpenPreamp-1.1.2-linux-x86_64.tar.gz](https://github.com/MistaMin/OpenPreamp/releases/download/v1.1.2/OpenPreamp-1.1.2-linux-x86_64.tar.gz) ([SHA-256](https://github.com/MistaMin/OpenPreamp/releases/download/v1.1.2/OpenPreamp-1.1.2-linux-x86_64.tar.gz.sha256)). Copy `plugins/VST3`, `plugins/CLAP` and `plugins/LV2` into `~/.vst3`, `~/.clap` and `~/.lv2`. The standalone program is `Standalone/OpenPreamp`.
-- **Linux aarch64:** [OpenPreamp-1.1.2-linux-aarch64.tar.gz](https://github.com/MistaMin/OpenPreamp/releases/download/v1.1.2/OpenPreamp-1.1.2-linux-aarch64.tar.gz) ([SHA-256](https://github.com/MistaMin/OpenPreamp/releases/download/v1.1.2/OpenPreamp-1.1.2-linux-aarch64.sha256)). Use the same `plugins/` and `Standalone/` folders as the x86_64 archive.
-
-**AAX is included** in the macOS package for Pro Tools. That official AAX binary is proprietary freeware, free to install and use, on the same terms as the other official binaries. The Avid AAX SDK stays
-out of this repository. Mono and stereo buses are supported; mono-to-stereo and
-surround layouts are not.
+Restart your DAW and rescan.
 
 ## How the modeling works
 

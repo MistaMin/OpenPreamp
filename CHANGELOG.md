@@ -1,5 +1,13 @@
 # OpenPreamp version history
 
+## 1.4.0 - 2026-11-29
+
+- Rebuild the plugin in Rust on OpenPluginSDK with the identity, parameters and state of 1.3.0; its sessions and automation load.
+- No plugin window in this version: hosts show their generic parameter list. The 1.3.0 interface is not in this build.
+- Keep ADAA on for the Circuit engine at 2x and 4x (a plain mean between per-model top-end filters).
+- Print the cut and mono-maker frequencies with one decimal, so host text reads back to the same value.
+- macOS universal installer (VST3, AU, CLAP, LV2, PACE-signed AAX); Windows x64 installer and Linux x86_64 archive (VST3, CLAP, LV2). No standalone app.
+
 ## 1.3.0
 
 - Add audio-clocked VU, RMS and PPM detectors, AES-17 RMS calibration, K-12/14/20 scales, and optional A/B/C/D/K RMS weighting.

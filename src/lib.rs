@@ -21,7 +21,7 @@ use params::{idx, COUNT, PARAMS, TYPE_A, TYPE_OFF};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 pub static INFO: PluginInfo =
-    PluginInfo::new("com.opengrid.openpreamp", "OpenPreamp", "OpenGrid", "1.3.0", Category::Harmonic, &PARAMS).with_url("https://github.com/MistaMin/OpenPreamp");
+    PluginInfo::new("com.opengrid.openpreamp", "OpenPreamp", "OpenGrid", "1.4.0", Category::Harmonic, &PARAMS).with_url("https://github.com/MistaMin/OpenPreamp");
 
 static LAYOUTS: [IoConfig; 2] = [IoConfig::STEREO, IoConfig { input: SpeakerLayout::Mono, output: SpeakerLayout::Mono, sidechain: None }];
 
