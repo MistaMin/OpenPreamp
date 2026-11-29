@@ -25,8 +25,8 @@ AudioUnitSDK, AAX SDK 2.8.1. Ad-hoc signed, **not installed**: OpenPreamp 1.3.0 
 | Check | Result | File |
 | --- | --- | --- |
 | Lint, clippy, release tests, strict fuzz | PASS | `target/full-247999b.txt`, `target/soak-247999b.txt` (not kept) |
-| Bench against the baseline | not run yet on SDK 247999b (it follows the soak); PASS on 07f97e1 | |
-| Soak, 24 seeds | still running when this was written, on a machine loaded by other test runs. On SDK 07f97e1 it failed on seed 1 (output peak 109.4 over the kit's bound 64, accepted by the owner); SDK 247999b reports that as a warning | same |
+| Bench against the baseline | PASS on SDK 247999b at d2b6fc3: no regression, every row within 3 % of the baseline | same |
+| Soak, 24 seeds, with strict fuzz | PASS on SDK 247999b: 2 tests, 11154 s on a machine loaded by other test runs (binary built at 1e2d9c7, before the text change of d2b6fc3). On SDK 07f97e1 it failed on seed 1 (output peak 109.4 over the kit's bound 64, accepted by the owner); 247999b reports that as a warning. The test runner's budget (3300 s for the full tier) is too short for it, so the runner and the commit tester report TIMEOUT | `target/soak-247999b.txt` (not kept) |
 | clap-validator 0.4.1 | 34 pass, 0 fail, 10 skipped (before the fix: 33 pass, 1 fail, F1) | `validators/clap-validator.txt` |
 | clap-validator on 1.3.0 (JUCE), for comparison | 32 pass, 0 fail, 1 warning, 11 skipped | `validators/clap-validator-1.3.0-juce.txt` |
 | pluginval, VST3, strictness 10 | SUCCESS (GUI tests skipped: no editor) | `validators/pluginval-vst3.txt` |
