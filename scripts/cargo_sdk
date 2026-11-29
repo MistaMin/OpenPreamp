@@ -1,0 +1,6 @@
+#!/bin/sh
+# cargo with OpenPluginSDK patched in, for a checkout that has no .cargo/config.toml yet (the test
+# runner calls this in the fresh worktree where it tests a commit). An existing one is left alone.
+D="$(dirname "$0")"
+[ -f "$D/../.cargo/config.toml" ] || . "$D/sdk_env.sh" || exit 1
+exec cargo "$@"
