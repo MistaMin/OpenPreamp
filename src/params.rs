@@ -60,9 +60,10 @@ pub const TYPE_A: usize = 4;
 const CUT_SKEW: f32 = 0.229_904_55;
 const MONO_SKEW: f32 = 0.386_852_8;
 
-/// 1.3.0 printed frequencies with three decimals and read typed text as a number.
+/// One decimal: the value travels as a normalized `f32`, which cannot hold the three decimals 1.3.0
+/// printed, so that text did not read back to itself (clap-validator `param-conversions`).
 fn hz_text(v: f32) -> String {
-    format!("{v:.3}")
+    format!("{v:.1}")
 }
 fn hz_parse(t: &str) -> Option<f32> {
     t.trim().trim_end_matches("Hz").trim().parse().ok()
@@ -157,6 +158,14 @@ mod tests {
         assert_eq!(PARAMS[idx::INPUT].to_normalized(0.0), 1.0 / 3.0);
         assert!((PARAMS[idx::INPUT].clamp(1.234) - 1.2).abs() < 1e-5, "0.1 dB steps");
         assert_eq!(PARAMS[idx::OVERSAMPLING].to_normalized(2.0), 2.0 / 3.0);
-        assert_eq!(hz_text(20.0), "20.000");
+        assert_eq!(hz_text(20.0), "20.0");
+        // Text reads back to the same text over the whole travel of each frequency parameter.
+        for p in [&PARAMS[idx::HIGH_PASS], &PARAMS[idx::LOW_PASS], &PARAMS[idx::MONO_FREQ]] {
+            for i in 0..=10_000 {
+                let t = hz_text(p.from_normalized(i as f32 / 10_000.0));
+                let back = p.from_normalized(p.to_normalized(hz_parse(&t).unwrap()));
+                assert_eq!(hz_text(back), t, "{}", p.name);
+            }
+        }
     }
 }
