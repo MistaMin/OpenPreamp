@@ -62,3 +62,9 @@ Where the licenses are
   Disk image (.dmg): LICENSE.txt and the Licenses folder next to the installer.
   Each plug-in bundle (VST3, AU, CLAP, LV2) and the standalone app carries the same files in its own
     Resources/Licenses (LV2: Licenses) folder.
+
+OpenPreamp 1.4.0 and later (the Rust build)
+  The binaries are built on OpenPluginSDK (MIT OR Apache-2.0) and the Rust crates it links
+  (Licenses/third-party/Rust-crates-LICENSES.txt, from `cargo tree -e normal`), with the VST3 SDK (MIT),
+  CLAP (MIT), the AudioUnitSDK (Apache-2.0) and, for the AAX plug-in, the AAX SDK (Avid AAX SDK License).
+  JUCE, GoodLookinUI and the libraries listed above for 1.3.0 are not in these binaries.

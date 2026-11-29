@@ -1,6 +1,6 @@
 ; Windows installer for OpenPreamp: VST3, CLAP and LV2, one choice per format.
 ; Built by .github/workflows/native-builds.yml:
-;   iscc /DVersion=1.3.0 /DDist=<plug-ins> /DRoot=<repository> /DOut=<output folder> installer\windows.iss
+;   iscc /DVersion=1.4.0 /DDist=<plug-ins> /DRoot=<repository> /DOut=<output folder> installer\windows.iss
 #ifndef Version
   #define Version "0.0.0"
 #endif

@@ -1,11 +1,18 @@
-# OpenPreamp 1.3.0
+# OpenPreamp 1.4.0
 
-The 1.3.0 release adds audio-clocked VU, RMS and PPM detectors with K-12/K-14/K-20 scales and optional A/B/C/D/K RMS weighting, and ports the verified ArcVu VU ballistics. The audio path, parameter IDs and saved sessions are unchanged.
+OpenPreamp is rebuilt in Rust on OpenPluginSDK. The four preamp models, the 24 parameters with their ids and ranges, and the saved state are those of 1.3.0, so sessions and automation made with 1.3.0 open in 1.4.0.
 
-- **Detector modes**: MODE selects VU, RMS, K-12, K-14, K-20, DIN, Nordic, BBC, EBU or sample Peak for both meters. Measurements run at the session sample rate; closing the editor or changing its refresh rate does not change detector timing.
-- **IEC 268-17 VU ballistics**: a second-order movement (zeta 0.82, omega_n 14 rad/s) reaches 99% in about 300 ms with 1 to 1.5% overswing. 0 VU stays at a steady 1 kHz sine with a -18 dBFS peak.
-- **RMS +3 and weighting**: RMS +3 shifts the RMS scale by 3.0103 dB without dropping the detector history. WEIGHT offers None, A, B, C, D or K for RMS and K scales.
-- **Legacy compatibility**: old sessions restore MODE to Legacy, which keeps the original Peak/RMS behavior. New meter controls are appended to the parameter list and save with the host state.
-- **macOS bundle archive**: Developer ID signed and Apple-notarized VST3, AU, CLAP, LV2 and PACE-signed AAX in a plugin-manager bundle archive for macOS 11+. The official AAX binary is proprietary freeware.
+- **No plugin window in this version.** 1.4.0 has no editor of its own: a host shows its generic parameter list, and the VU, RMS and PPM detectors run but have nothing to draw on. The faceplates, knobs and meters of 1.3.0 are not in this build. Keep [1.3.0](https://github.com/MistaMin/OpenPreamp/releases/tag/v1.3.0) if you need the interface.
+- **Same sound at 1x.** Every model in Standard, Circuit and HQ nulls against 1.3.0 at 1x (-153 dB RMS or lower), except Standard N-Type on hot material, whose feedback loops are now solved exactly. At 2x and 4x the anti-alias filters are OpenPluginSDK's, so the phase differs from 1.3.0 while the harmonic levels agree.
+- **Circuit keeps its anti-aliasing at 2x and 4x.** 1.3.0 turned ADAA off above 1x. Circuit at 2x now measures 8 to 21 dB less aliasing on a +6 dBFS tone, and at 4x it is about as clean as a plain 8x render.
+- **Frequencies show one decimal** (High Pass, Low Pass, Mono Maker), so the text a host shows reads back to the same value.
+- **Formats:** macOS 11 or later, universal (Apple silicon and Intel): VST3, Audio Unit, CLAP, LV2 and a PACE-signed AAX, in one signed and notarized installer. Windows 10 or later, x64: VST3, CLAP and LV2 in one installer. Linux x86_64 (glibc 2.35 or later): VST3, CLAP and LV2 in a tar archive. No standalone app.
+
+## Known limits
+
+- No plugin window (see above).
+- The Windows installer is not code-signed; Windows shows its unknown-publisher prompt.
+- The Windows and Linux builds passed their tests and validators on build machines and have not been used in a host by a person.
+- The illustrated manual still describes the 1.3.0 interface; the parameter descriptions apply to 1.4.0.
 
 See [user manual](Docs/UserManual.md), [metering reference](Docs/METERING.md) and [version history](CHANGELOG.md).

@@ -1,6 +1,6 @@
 # OpenPreamp on OpenPluginSDK: format QA, 2026-11-28 and 29
 
-Build: branch `openpluginsdk-port`, commit d2b6fc3, release, macOS arm64 (minimum 11.0), OpenPluginSDK
+Build: branch `openpluginsdk-port`, commit 1a32c7f (all five bundles rebuilt on 2026-11-29 after the text change of d2b6fc3), release, macOS arm64 (minimum 11.0), OpenPluginSDK
 main 247999b (first run on 2026-11-28: commit 1e2d9c7, SDK 07f97e1; every row below is the rerun of 2026-11-29). `build_plugin.sh --formats clap,lv2,vst3,au,aax --tail --aax-pages`, VST3 SDK 3.8.0,
 AudioUnitSDK, AAX SDK 2.8.1. Ad-hoc signed, **not installed**: OpenPreamp 1.3.0 (JUCE) sits in
 `/Library/Audio/Plug-Ins` with the same ids, so every check here ran on the bundle in the build folder.
@@ -31,7 +31,7 @@ AudioUnitSDK, AAX SDK 2.8.1. Ad-hoc signed, **not installed**: OpenPreamp 1.3.0 
 | clap-validator on 1.3.0 (JUCE), for comparison | 32 pass, 0 fail, 1 warning, 11 skipped | `validators/clap-validator-1.3.0-juce.txt` |
 | pluginval, VST3, strictness 10 | SUCCESS (GUI tests skipped: no editor) | `validators/pluginval-vst3.txt` |
 | VST3 SDK validator | 47 passed, 0 failed | `validators/vst3-validator.txt` |
-| AAX Validator 2024.6, six native tests | 6 PASS, one warning (gaps between registered fields); two tests needed a second run because another validator held the port | `aax/aaxval_summary.txt` |
+| AAX Validator 2024.6, six native tests | 6 PASS, one warning (gaps between registered fields) | `aax/aaxval_summary.txt` |
 | lv2_validate on the bundle's files | 0 errors | not kept |
 | VST3 class ids | 32 hex digits: `ABCDEF019182FAEB4F5072654F705072` (processor), as 1.3.0 | `validators/vst3-validator.txt` |
 | Audio Unit ids | `aufx` / `OpPr` / `OPre`, version 66304 (1.3.0) | bundle Info.plist |

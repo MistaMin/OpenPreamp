@@ -1,66 +1,67 @@
-   15ms  INFO Test features-duplicates completed clap_validator::validator
-   18ms  INFO Test scan-time completed clap_validator::validator
-   19ms  INFO Test scan-rtld-now completed clap_validator::validator
-   20ms  INFO Test features-categories completed clap_validator::validator
-   21ms  INFO Test create-id-with-trailing-garbage completed clap_validator::validator
-   21ms  INFO Test query-nonexistent-factory completed clap_validator::validator
-   23ms  INFO Test descriptor-consistency completed clap_validator::validator
- 2835ms  INFO Test process-audio-basic-out-of-place completed clap_validator::validator
- 2846ms  INFO Test process-reset-reactivate completed clap_validator::validator
- 2883ms  INFO Test process-audio-basic-in-place completed clap_validator::validator
- 2914ms  INFO Test layout-audio-ports-config completed clap_validator::validator
- 3207ms  INFO Test process-sleep-constant-mask completed clap_validator::validator
- 4399ms  INFO Test process-sleep-process-status completed clap_validator::validator
- 4648ms  INFO Test process-random-block-sizes completed clap_validator::validator
- 5036ms  INFO Test process-varying-sample-rates completed clap_validator::validator
- 5049ms  INFO Test param-conversions completed clap_validator::validator
- 5058ms  INFO Test param-default-values completed clap_validator::validator
- 5070ms  INFO Test state-invalid-empty completed clap_validator::validator
- 5079ms  INFO Test state-invalid-random completed clap_validator::validator
- 5090ms  INFO Test state-reproducibility-basic completed clap_validator::validator
- 5101ms  INFO Test state-reproducibility-binary completed clap_validator::validator
- 5113ms  INFO Test state-reproducibility-buffered completed clap_validator::validator
- 5487ms  INFO Test param-set-wrong-namespace completed clap_validator::validator
- 5500ms  INFO Test param-set-events completed clap_validator::validator
- 5665ms  INFO Test param-set-no-cookies completed clap_validator::validator
- 5804ms  INFO Test process-audio-denormals completed clap_validator::validator
- 6951ms  INFO Test param-fuzz-sample-accurate completed clap_validator::validator
- 7103ms  INFO Test param-fuzz-modulation completed clap_validator::validator
- 7466ms  INFO Test transport-null completed clap_validator::validator
- 7899ms  INFO Test process-varying-block-sizes completed clap_validator::validator
- 7929ms  INFO Test param-fuzz-basic completed clap_validator::validator
- 8230ms  INFO Test transport-fuzz completed clap_validator::validator
- 8245ms  INFO Test transport-fuzz-sample-accurate completed clap_validator::validator
-10116ms  INFO Test param-fuzz-bounds completed clap_validator::validator
+   12ms  INFO Test query-nonexistent-factory completed clap_validator::validator
+   12ms  INFO Test scan-rtld-now completed clap_validator::validator
+   14ms  INFO Test create-id-with-trailing-garbage completed clap_validator::validator
+   14ms  INFO Test descriptor-consistency completed clap_validator::validator
+   15ms  INFO Test features-categories completed clap_validator::validator
+   17ms  INFO Test features-duplicates completed clap_validator::validator
+   17ms  INFO Test scan-time completed clap_validator::validator
+ 2944ms  INFO Test process-audio-basic-out-of-place completed clap_validator::validator
+ 3335ms  INFO Test process-reset-reactivate completed clap_validator::validator
+ 3391ms  INFO Test process-audio-basic-in-place completed clap_validator::validator
+ 3623ms  INFO Test process-sleep-constant-mask completed clap_validator::validator
+ 3726ms  INFO Test layout-audio-ports-config completed clap_validator::validator
+ 4701ms  INFO Test process-sleep-process-status completed clap_validator::validator
+ 5262ms  INFO Test process-random-block-sizes completed clap_validator::validator
+ 5550ms  INFO Test param-set-events completed clap_validator::validator
+ 5562ms  INFO Test param-conversions completed clap_validator::validator
+ 5575ms  INFO Test param-default-values completed clap_validator::validator
+ 5586ms  INFO Test state-invalid-empty completed clap_validator::validator
+ 5599ms  INFO Test state-invalid-random completed clap_validator::validator
+ 5609ms  INFO Test state-reproducibility-basic completed clap_validator::validator
+ 5630ms  INFO Test state-reproducibility-binary completed clap_validator::validator
+ 5641ms  INFO Test state-reproducibility-buffered completed clap_validator::validator
+ 5748ms  INFO Test process-varying-sample-rates completed clap_validator::validator
+ 5823ms  INFO Test param-set-no-cookies completed clap_validator::validator
+ 5921ms  INFO Test process-audio-denormals completed clap_validator::validator
+ 5986ms  INFO Test param-set-wrong-namespace completed clap_validator::validator
+ 6967ms  INFO Test param-fuzz-sample-accurate completed clap_validator::validator
+ 6993ms  INFO Test param-fuzz-modulation completed clap_validator::validator
+ 7214ms  INFO Test transport-null completed clap_validator::validator
+ 7522ms  INFO Test process-varying-block-sizes completed clap_validator::validator
+ 7698ms  INFO Test transport-fuzz-sample-accurate completed clap_validator::validator
+ 7717ms  INFO Test transport-fuzz completed clap_validator::validator
+ 7900ms  INFO Test param-fuzz-basic completed clap_validator::validator
+ 9863ms  INFO Test param-fuzz-bounds completed clap_validator::validator
 
 ┌─ Plugin Library
-│ target/qa-port/dist/OpenPreamp.clap
+│ /Volumes/Developer/OpenGrid/OpenPreamp/target/qa-port/dist/
+│ OpenPreamp.clap
 │ 
 │ ┌─ query-nonexistent-factory
 │ │ Tries to query a factory from the plugin's entry point with a non-
 │ │ existent ID. This should return a null pointer.
-│ └── PASSED ─ 6ms
+│ └── PASSED ─ 4ms
 │ 
 │ ┌─ create-id-with-trailing-garbage
 │ │ Attempts to create a plugin instance using an existing plugin ID
 │ │ with some extra text appended to the end. This should return a
 │ │ null pointer.
-│ └── PASSED ─ 6ms
+│ └── PASSED ─ 4ms
 │ 
 │ ┌─ scan-rtld-now
 │ │ Checks whether the plugin loads correctly when loaded using
 │ │ 'dlopen(..., RTLD_LOCAL | RTLD_NOW)'. Only run on Unix-like
 │ │ platforms.
-│ └── PASSED ─ 5ms
+│ └── PASSED ─ 4ms
 │ 
 │ ┌─ scan-time
 │ │ Checks whether the plugin can be scanned in under 100
 │ │ milliseconds.
 │ │ 
 │ │ ┌─ 
-│ │ │ The plugin can be scanned in 7 milliseconds.
+│ │ │ The plugin can be scanned in 4 milliseconds.
 │ │ └── 
-│ └── PASSED ─ 7ms
+│ └── PASSED ─ 4ms
 │ 
 │ ┌─ preset-discovery-crawl
 │ │ If the plugin supports the preset discovery mechanism, then this
@@ -71,7 +72,7 @@
 │ │ │ The plugin does not implement the 'clap.preset-discovery-
 │ │ │ factory/2' factory.
 │ │ └── 
-│ └── SKIPPED ─ 10ms
+│ └── SKIPPED ─ 3ms
 │ 
 │ ┌─ preset-discovery-descriptor-consistency
 │ │ Ensures that all preset provider descriptors from a preset
@@ -82,7 +83,7 @@
 │ │ │ The plugin does not implement the 'clap.preset-discovery-
 │ │ │ factory/2' factory.
 │ │ └── 
-│ └── SKIPPED ─ 9ms
+│ └── SKIPPED ─ 4ms
 │ 
 │ ┌─ preset-discovery-load
 │ │ The same as 'preset-discovery-crawl', but also tries to load all
@@ -94,7 +95,7 @@
 │ │ │ The plugin does not implement the 'clap.preset-discovery-
 │ │ │ factory/2' factory.
 │ │ └── 
-│ └── SKIPPED ─ 7ms
+│ └── SKIPPED ─ 4ms
 └── 7 tests
 
 ┌─ Plugin
@@ -104,7 +105,7 @@
 │ │ The plugin descriptor returned from the plugin factory and the
 │ │ plugin descriptor stored on the 'clap_plugin' object should be
 │ │ equivalent.
-│ └── PASSED ─ 8ms
+│ └── PASSED ─ 5ms
 │ 
 │ ┌─ features-categories
 │ │ The plugin needs to have at least one of the main CLAP category
@@ -113,21 +114,21 @@
 │ 
 │ ┌─ features-duplicates
 │ │ The plugin's features array should not contain any duplicates.
-│ └── PASSED ─ 7ms
+│ └── PASSED ─ 5ms
 │ 
 │ ┌─ process-audio-basic-out-of-place
 │ │ Processes random audio through the plugin with its default
 │ │ parameter values and tests whether the output does not contain
 │ │ any non-finite or subnormal values. Uses out-of-place audio
 │ │ processing.
-│ └── PASSED ─ 2806ms
+│ └── PASSED ─ 2921ms
 │ 
 │ ┌─ process-audio-basic-in-place
 │ │ Processes random audio through the plugin with its default
 │ │ parameter values and tests whether the output does not contain any
 │ │ non-finite or subnormal values. Uses in-place audio processing for
 │ │ buses that support it.
-│ └── PASSED ─ 2855ms
+│ └── PASSED ─ 3373ms
 │ 
 │ ┌─ process-audio-double-out-of-place
 │ │ Same as 'process-audio-basic-out-of-place', but uses 64-bit
@@ -137,7 +138,7 @@
 │ │ ┌─ 
 │ │ │ The plugin does not support 64-bit floating point audio.
 │ │ └── 
-│ └── SKIPPED ─ 7ms
+│ └── SKIPPED ─ 2ms
 │ 
 │ ┌─ process-audio-double-in-place
 │ │ Same as 'process-audio-basic-in-place', but uses 64-bit floating
@@ -147,14 +148,14 @@
 │ │ ┌─ 
 │ │ │ The plugin does not support 64-bit floating point audio.
 │ │ └── 
-│ └── SKIPPED ─ 19ms
+│ └── SKIPPED ─ 6ms
 │ 
 │ ┌─ process-audio-denormals
 │ │ Processes random audio through the plugin with its default
 │ │ parameter values two times: without and with denormals as
 │ │ the input. Emits a warning if processing denormals causes a
 │ │ significant slowdown.
-│ └── PASSED ─ 5769ms
+│ └── PASSED ─ 5900ms
 │ 
 │ ┌─ process-sleep-constant-mask
 │ │ Processes random audio through the plugin with its default
@@ -166,7 +167,7 @@
 │ │ ┌─ 
 │ │ │ The plugin never set the constant flag on any output
 │ │ └── 
-│ └── PASSED ─ 3160ms
+│ └── PASSED ─ 3585ms
 │ 
 │ ┌─ process-sleep-process-status
 │ │ Processes random audio through the plugin with its default
@@ -178,7 +179,7 @@
 │ │ ┌─ 
 │ │ │ The plugin never went to sleep during the test.
 │ │ └── 
-│ └── PASSED ─ 4363ms
+│ └── PASSED ─ 4677ms
 │ 
 │ ┌─ process-note-out-of-place-basic
 │ │ Sends audio and random note and MIDI events to the plugin with
@@ -189,7 +190,7 @@
 │ │ │ The plugin implements the 'note-ports' extension but it does not
 │ │ │ have any input note ports.
 │ │ └── 
-│ └── SKIPPED ─ 12ms
+│ └── SKIPPED ─ 4ms
 │ 
 │ ┌─ process-note-inconsistent
 │ │ Sends intentionally inconsistent and mismatching note and MIDI
@@ -200,7 +201,7 @@
 │ │ │ The plugin implements the 'note-ports' extension but it does not
 │ │ │ have any input note ports.
 │ │ └── 
-│ └── SKIPPED ─ 17ms
+│ └── SKIPPED ─ 11ms
 │ 
 │ ┌─ process-note-wildcard
 │ │ Same as process-note-out-of-place-basic, but this time some note
@@ -214,7 +215,7 @@
 │ │ │ The plugin implements the 'note-ports' extension but it does not
 │ │ │ have any input note ports.
 │ │ └── 
-│ └── SKIPPED ─ 15ms
+│ └── SKIPPED ─ 6ms
 │ 
 │ ┌─ process-varying-sample-rates
 │ │ Processes random audio and random note events through the plugin
@@ -222,7 +223,7 @@
 │ │ rates ranging from 1kHz to 768kHz, including fractional rates,
 │ │ and tests whether the output does not contain any non-finite or
 │ │ subnormal values. Uses out-of-place audio processing.
-│ └── PASSED ─ 4976ms
+│ └── PASSED ─ 5719ms
 │ 
 │ ┌─ process-varying-block-sizes
 │ │ Processes random audio and random note events through the plugin
@@ -230,7 +231,7 @@
 │ │ block sizes ranging from 1 to 16k, including non-power-of-two
 │ │ ones, and tests whether the output does not contain any non-finite
 │ │ or subnormal values. Uses out-of-place audio processing.
-│ └── PASSED ─ 7832ms
+│ └── PASSED ─ 7458ms
 │ 
 │ ┌─ process-random-block-sizes
 │ │ Processes random audio and random note events through the plugin
@@ -238,13 +239,13 @@
 │ │ each process call, and tests whether the output does not contain
 │ │ any non-finite or subnormal values. Uses out-of-place audio
 │ │ processing.
-│ └── PASSED ─ 4575ms
+│ └── PASSED ─ 5196ms
 │ 
 │ ┌─ process-reset-reactivate
 │ │ Asserts that resetting the plugin via 'clap_plugin::reset()' and
 │ │ via re-activation does not cause any crashes, and that the plugin
 │ │ still produces valid (non-NaN and non-infinite) output
-│ └── PASSED ─ 2755ms
+│ └── PASSED ─ 3285ms
 │ 
 │ ┌─ layout-audio-ports-activation
 │ │ Same as 'process-audio-basic-out-of-place', but this time it
@@ -255,13 +256,13 @@
 │ │ │ The plugin does not implement the 'audio-ports-activation'
 │ │ │ extension.
 │ │ └── 
-│ └── SKIPPED ─ 6ms
+│ └── SKIPPED ─ 22ms
 │ 
 │ ┌─ layout-audio-ports-config
 │ │ Same as 'process-audio-basic-in-place', but this time it tries
 │ │ all available port configurations exposed via the 'audio-ports-
 │ │ config' extension.
-│ └── PASSED ─ 2798ms
+│ └── PASSED ─ 3601ms
 │ 
 │ ┌─ layout-configurable-audio-ports
 │ │ Same as 'process-audio-basic-out-of-place', but this time it tries
@@ -272,43 +273,43 @@
 │ │ │ The plugin does not implement the 'configurable-audio-ports'
 │ │ │ extension.
 │ │ └── 
-│ └── SKIPPED ─ 2ms
+│ └── SKIPPED ─ 3ms
 │ 
 │ ┌─ param-set-events
 │ │ Asserts that the resulting parameter values after a flush are the
 │ │ same as if the parameter changes were sent via a process call.
-│ └── PASSED ─ 2648ms
+│ └── PASSED ─ 2586ms
 │ 
 │ ┌─ param-set-no-cookies
 │ │ Same as 'param-set-events', but this time the parameter change
 │ │ events are sent with null cookies. The plugin should behave
 │ │ identically to when the cookies are set to non-null values.
-│ └── PASSED ─ 2812ms
+│ └── PASSED ─ 2479ms
 │ 
 │ ┌─ param-set-wrong-namespace
 │ │ Sends events to the plugin with the 'CLAP_EVENT_PARAM_VALUE'
 │ │ event type but with a mismatching namespace ID. Asserts that the
 │ │ plugin's parameter values don't change.
-│ └── PASSED ─ 2598ms
+│ └── PASSED ─ 2583ms
 │ 
 │ ┌─ param-fuzz-basic
 │ │ Generates 50 sets of random parameter values, sets those on the
 │ │ plugin, and has the plugin process 5 buffers of random audio and
 │ │ note events. The plugin passes the test if it doesn't produce any
 │ │ infinite or NaN values, and doesn't crash.
-│ └── PASSED ─ 5007ms
+│ └── PASSED ─ 4237ms
 │ 
 │ ┌─ param-fuzz-bounds
 │ │ The exact same test as 'param-fuzz-basic', but this time the
 │ │ parameter values are snapped to the minimum and maximum values.
-│ └── PASSED ─ 6871ms
+│ └── PASSED ─ 6129ms
 │ 
 │ ┌─ param-fuzz-sample-accurate
 │ │ Sets parameter values in a sample-accurate fashion while
 │ │ processing audio, generating them at fixed intervals (10, 100,
 │ │ 1000 samples). The plugin passes the test if it doesn't produce
 │ │ any infinite or NaN values, and doesn't crash.
-│ └── PASSED ─ 2545ms
+│ └── PASSED ─ 2244ms
 │ 
 │ ┌─ param-fuzz-modulation
 │ │ Sends parameter change events, including monophonic modulation
@@ -316,7 +317,7 @@
 │ │ unsynchronized intervals, and have the plugin process them. The
 │ │ plugin passes the test if it doesn't produce any infinite or NaN
 │ │ values, and doesn't crash.
-│ └── PASSED ─ 2447ms
+│ └── PASSED ─ 1719ms
 │ 
 │ ┌─ param-conversions
 │ │ Asserts that value to string and string to value conversions
@@ -328,7 +329,7 @@
 │ ┌─ param-default-values
 │ │ Asserts that the values for all parameters are set correctly to
 │ │ their default values when the plugin is initialized.
-│ └── PASSED ─ 4ms
+│ └── PASSED ─ 6ms
 │ 
 │ ┌─ state-invalid-empty
 │ │ The plugin should return false when 'clap_plugin_state::load()' is
@@ -338,7 +339,7 @@
 │ ┌─ state-invalid-random
 │ │ Loads 3x1MB chunks of random bytes via 'clap_plugin_state::load()'
 │ │ and asserts that the plugin doesn't crash.
-│ └── PASSED ─ 3ms
+│ └── PASSED ─ 4ms
 │ 
 │ ┌─ state-reproducibility-basic
 │ │ Randomizes a plugin's parameters, saves its state, recreates the
@@ -346,7 +347,7 @@
 │ │ parameter values are the same and whether saving the state once
 │ │ more results in the same parameters as before. The parameter
 │ │ values are updated using the process function.
-│ └── PASSED ─ 2ms
+│ └── PASSED ─ 4ms
 │ 
 │ ┌─ state-reproducibility-binary
 │ │ Performs the same parameter reproducibility check as in 'state-
@@ -355,7 +356,7 @@
 │ │ needs to save the state in a completely deterministic way, without
 │ │ any non-determinism coming from things like uninitialized memory
 │ │ or random bytes.
-│ └── PASSED ─ 6ms
+│ └── PASSED ─ 3ms
 │ 
 │ ┌─ state-reproducibility-buffered
 │ │ Performs the same parameter reproducibility check as in 'state-
@@ -369,13 +370,13 @@
 │ │ simulating a free-running transport state. The plugin passes the
 │ │ test if it doesn't produce any infinite or NaN values, and doesn't
 │ │ crash.
-│ └── PASSED ─ 2346ms
+│ └── PASSED ─ 1564ms
 │ 
 │ ┌─ transport-fuzz
 │ │ Performs audio processing while randomly changing the transport
 │ │ state on every block. The plugin passes the test if it doesn't
 │ │ produce any infinite or NaN values, and doesn't crash.
-│ └── PASSED ─ 2736ms
+│ └── PASSED ─ 1958ms
 │ 
 │ ┌─ transport-fuzz-sample-accurate
 │ │ Same as 'transport-fuzz', but this time the test sends
@@ -383,6 +384,6 @@
 │ │ processing audio, generating them at fixed intervals (1, 100, 1000
 │ │ samples). The plugin passes the test if it doesn't produce any
 │ │ infinite or NaN values, and doesn't crash.
-│ └── PASSED ─ 2737ms
+│ └── PASSED ─ 1867ms
 └── 37 tests
 44 tests run, 34 passed, 0 failed, 0 warnings, 10 skipped

@@ -1,6 +1,8 @@
-# OpenPreamp 1.3.0
+# OpenPreamp 1.4.0
 
 ## User manual
+
+> **1.4.0 has no plugin window.** It is the same preamp rebuilt on OpenPluginSDK, and a host shows its generic parameter list. The pictures and the interface sections below describe 1.3.0; the parameters, ranges and defaults apply to 1.4.0. Two differences: the Circuit engine keeps its anti-aliasing at 2x and 4x, and frequencies show one decimal.
 
 **OpenGrid / Marcos Quirino Deida**
 
