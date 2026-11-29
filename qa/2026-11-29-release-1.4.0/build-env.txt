@@ -1,0 +1,7 @@
+ProductName:		macOS ProductVersion:		15.7.5 BuildVersion:		24G624 
+arm64
+rustc 1.98.0 (88d9e12ae 2026-08-18)
+Xcode 16.0 Build version 16A242d 
+OpenPluginSDK 247999b364e2dac75458713f44e7f50ac17d7008
+source 5869fa6102199885be9baa93f89160514434505d
+Windows and Linux: GitHub run 46243785187 (windows-2022, ubuntu-22.04), same source and SDK commits

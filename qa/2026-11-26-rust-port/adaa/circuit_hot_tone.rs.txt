@@ -1,0 +1,45 @@
+// Measurement source (scratch binary beside the crate): circuit-hot-tone.txt
+//! Circuit engine: fundamental level of hot tones vs 4x with ADAA off (dB), 1x/2x/4x, ADAA off | on.
+use openpreamp::dsp::multirate::Multirate;
+use openpreamp::dsp::reduced::{Bank, Kernel};
+use std::f64::consts::PI;
+const RATE: f64 = 48000.0;
+const N: usize = 1 << 15;
+const SETTLE: usize = 4 * 48000;
+const BLOCK: usize = 512;
+fn render(model: usize, factor: usize, adaa: bool, hz: f64, amp: f64, bank: &Bank) -> Vec<f64> {
+    let mut m = Multirate::new(RATE, BLOCK);
+    m.set(factor);
+    let mut k = Kernel::default();
+    k.configure(model, factor, adaa);
+    let bin = ((hz * N as f64 / RATE).round() as usize) | 1;
+    let mut out = Vec::new();
+    let mut buf = vec![0.0f32; BLOCK];
+    for start in (0..SETTLE + N).step_by(BLOCK) {
+        for (i, s) in buf.iter_mut().enumerate() {
+            *s = (amp * (2.0 * PI * bin as f64 * (start + i) as f64 / N as f64).sin()) as f32;
+        }
+        m.process(&mut [&mut buf[..]], BLOCK, |up| up[0].iter_mut().for_each(|x| *x = k.process(bank, *x as f64) as f32));
+        if start >= SETTLE { out.extend(buf.iter().map(|&s| s as f64)); }
+    }
+    out
+}
+fn h1(y: &[f64], hz: f64) -> f64 {
+    let k = ((hz * N as f64 / RATE).round() as usize) | 1;
+    let w = 2.0 * PI * k as f64 / N as f64;
+    let (re, im) = y.iter().enumerate().fold((0.0, 0.0), |(r, i), (n, v)| (r + v * (w * n as f64).cos(), i + v * (w * n as f64).sin()));
+    20.0 * (2.0 * re.hypot(im) / N as f64).log10()
+}
+fn main() {
+    let bank = Bank::new(RATE);
+    println!("model     tone amp | off 1x,2x,4x       | on 1x,2x,4x");
+    for (model, name) in ["Brit", "N-Type", "FSF", "A-Type"].iter().enumerate() {
+        for hz in [7000.0, 12000.0, 18000.0] {
+            for amp in [2.0, 4.0] {
+                let rh = h1(&render(model, 4, false, hz, amp, &bank), hz);
+                let cell = |adaa| [1usize, 2, 4].iter().map(|&f| format!("{:+.2}", h1(&render(model, f, adaa, hz, amp, &bank), hz) - rh)).collect::<Vec<_>>().join(",");
+                println!("{name:<7} {hz:>6.0} {amp} | {} | {}", cell(false), cell(true));
+            }
+        }
+    }
+}

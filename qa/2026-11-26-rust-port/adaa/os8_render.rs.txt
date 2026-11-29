@@ -1,0 +1,89 @@
+//! Circuit engine: 2x with ADAA (the plugin's 2x path) against a clean 8x render (the same model built
+//! for 384 kHz, ADAA off, fed at 384 kHz; the analysis keeps the bins below 24 kHz, an ideal low pass).
+//! Writes raw f64 outputs (N samples at 48 kHz, or 8N at 384 kHz) for numpy. Argument: output folder.
+use openpreamp::dsp::multirate::Multirate;
+use openpreamp::dsp::reduced::{Bank, Kernel};
+use std::f64::consts::PI;
+use std::io::Write;
+use std::time::Instant;
+
+const RATE: f64 = 48000.0;
+const N: usize = 1 << 16;
+const SETTLE: usize = 8 * 48000;
+const BLOCK: usize = 512;
+
+fn bin(hz: f64) -> usize {
+    ((hz * N as f64 / RATE).round() as usize) | 1
+}
+
+/// The plugin's path at `factor` (1, 2, 4) with ADAA on or off; output at 48 kHz.
+fn plugin_path(bank: &Bank, model: usize, factor: usize, adaa: bool, tones: &[(usize, f64)]) -> (Vec<f64>, f64) {
+    let mut m = Multirate::new(RATE, BLOCK);
+    m.set(factor);
+    let mut k = Kernel::default();
+    k.configure(model, factor, adaa);
+    let (mut out, mut secs) = (Vec::with_capacity(N), 0.0);
+    let mut buf = vec![0.0f32; BLOCK];
+    for start in (0..SETTLE + N).step_by(BLOCK) {
+        for (i, s) in buf.iter_mut().enumerate() {
+            let n = (start + i) as f64;
+            *s = tones.iter().map(|&(b, a)| a * (2.0 * PI * b as f64 * n / N as f64).sin()).sum::<f64>() as f32;
+        }
+        let t = Instant::now();
+        m.process(&mut [&mut buf[..]], BLOCK, |up| up[0].iter_mut().for_each(|s| *s = k.process(bank, *s as f64) as f32));
+        secs += t.elapsed().as_secs_f64();
+        if start >= SETTLE {
+            out.extend(buf.iter().map(|&s| s as f64));
+        }
+    }
+    (out, secs / ((SETTLE + N) as f64 / RATE) * 100.0)
+}
+
+/// Clean 8x: the model at 384 kHz, ADAA off, no resampling filters; output at 384 kHz.
+fn clean_8x(bank: &Bank, model: usize, tones: &[(usize, f64)]) -> (Vec<f64>, f64) {
+    let mut k = Kernel::default();
+    k.configure(model, 1, false);
+    let (mut out, total) = (Vec::with_capacity(8 * N), 8 * (SETTLE + N));
+    let t = Instant::now();
+    for n in 0..total {
+        let x = tones.iter().map(|&(b, a)| a * (2.0 * PI * b as f64 * n as f64 / (8 * N) as f64).sin()).sum::<f64>();
+        let y = k.process(bank, x);
+        if n >= 8 * SETTLE {
+            out.push(y);
+        }
+    }
+    (out, t.elapsed().as_secs_f64() / ((SETTLE + N) as f64 / RATE) * 100.0)
+}
+
+fn main() {
+    let dir = std::env::args().nth(1).expect("output folder");
+    let (b48, b384) = (Bank::new(RATE), Bank::new(8.0 * RATE));
+    let mut signals: Vec<(String, Vec<(usize, f64)>)> = Vec::new();
+    for hz in [1000.0, 3000.0, 7000.0, 12000.0, 18000.0] {
+        for (tag, amp) in [("p6", 2.0), ("p12", 4.0)] {
+            signals.push((format!("{tag}-{}", hz as u32), vec![(bin(hz), amp)]));
+        }
+    }
+    for hz in [1000.0, 10000.0, 15000.0, 20000.0] {
+        signals.push((format!("q-{}", hz as u32), vec![(bin(hz), 0.01)]));
+    }
+    signals.push(("twin".into(), vec![(bin(19000.0), 1.0), (bin(20000.0), 1.0)]));
+    let mut cpu = std::fs::File::create(format!("{dir}/cpu.txt")).unwrap();
+    let save = |name: String, y: &[f64]| std::fs::write(format!("{dir}/{name}.f64"), y.iter().flat_map(|v| v.to_le_bytes()).collect::<Vec<u8>>()).unwrap();
+    for model in 0..4 {
+        for (name, tones) in &signals {
+            let (y, c8) = clean_8x(&b384, model, tones);
+            save(format!("m{model}-8x-{name}"), &y);
+            for (label, factor, adaa) in [("2x-adaa", 2, true), ("2x-off", 2, false)] {
+                let (y, c) = plugin_path(&b48, model, factor, adaa, tones);
+                save(format!("m{model}-{label}-{name}"), &y);
+                if name == "p6-1000" {
+                    writeln!(cpu, "m{model} {label} {c:.2}").unwrap();
+                }
+            }
+            if name == "p6-1000" {
+                writeln!(cpu, "m{model} 8x-model-only {c8:.2}").unwrap();
+            }
+        }
+    }
+}

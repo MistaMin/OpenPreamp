@@ -1,0 +1,4 @@
+Rebuilt in Rust on OpenPluginSDK; 1.3.0 sessions and automation load
+No plugin window in this version: the host shows its generic controls
+Circuit engine keeps its anti-aliasing at 2x and 4x
+macOS universal (VST3, AU, CLAP, LV2, AAX), Windows and Linux (VST3, CLAP, LV2)
