@@ -1,0 +1,53 @@
+import numpy as np, sys
+D = sys.argv[1]; N = 1 << 16; R = 48000.0
+names = ["Brit", "N-Type", "FSF", "A-Type"]
+b = lambda hz: int(round(hz * N / R)) | 1
+def spec(m, p, s):
+    y = np.fromfile(f"{D}/m{m}-{p}-{s}.f64"); L = len(y)
+    return (2 * np.abs(np.fft.rfft(y)) / L)[: N // 2]  # 8x: only the bins below 24 kHz (ideal low pass)
+db = lambda x: 20 * np.log10(np.maximum(x, 1e-15))
+low = b(20.0)
+def alias(A, m):
+    h = 0.0; k = m
+    while k < N * 55 // 100:  # harmonics up to the 2x downsampler's stopband count as harmonics
+        h += A[k if k < N // 2 else N - k] ** 2; k += m
+    return 10 * np.log10(max((A[low:] ** 2).sum() - h, 1e-30) / A[m] ** 2)
+def dist(A, Rf): return 10 * np.log10(((A[low:] - Rf[low:]) ** 2).sum() / (Rf[low:] ** 2).sum())
+P = ["8x", "2x-adaa", "2x-off"]; o = []; pr = o.append
+pr("A. Aliasing, worst of 3k/7k/12k (dB re the fundamental), +6 | +12 dBFS into the model")
+pr(f"{'':8}" + "".join(f"{p:>16}" for p in P))
+for m in range(4):
+    cells = [" |".join(f"{max(alias(spec(m, p, f'{t}-{hz}'), b(hz)) for hz in (3000, 7000, 12000)):6.1f}" for t in ("p6", "p12")) for p in P]
+    pr(f"{names[m]:8}" + "".join(f"{c:>16}" for c in cells))
+pr("\nB. Harmonics at 1 kHz, +6 dBFS (dB re the fundamental)")
+pr(f"{'':8}{'8x H2':>8}{'H3':>7}{'2x-adaa H2':>12}{'H3':>7}")
+for m in range(4):
+    v = []
+    for p in ("8x", "2x-adaa"):
+        A = spec(m, p, "p6-1000"); k = b(1000.0); v += [db(A[2*k]/A[k]), db(A[3*k]/A[k])]
+    pr(f"{names[m]:8}{v[0]:8.1f}{v[1]:7.1f}{v[2]:12.1f}{v[3]:7.1f}")
+pr("\nC. Hot highs: fundamental level of 2x-adaa minus 8x (dB)")
+pr(f"{'':8}" + "".join(f"{f'{hz//1000}k {t}':>10}" for t in ('+6', '+12') for hz in (7000, 12000, 18000)))
+for m in range(4):
+    pr(f"{names[m]:8}" + "".join(f"{db(spec(m, '2x-adaa', f'{t}-{hz}')[b(hz)] / spec(m, '8x', f'{t}-{hz}')[b(hz)]):+10.2f}" for t in ("p6", "p12") for hz in (7000, 12000, 18000)))
+pr("\nD. Quiet response (-40 dBFS), re 1 kHz (dB): 8x, and 2x-adaa minus 8x")
+for m in range(4):
+    q = lambda p: [db(spec(m, p, f"q-{hz}")[b(hz)] / spec(m, p, "q-1000")[b(1000.0)]) for hz in (10000, 15000, 20000)]
+    r, a = q("8x"), q("2x-adaa")
+    pr(f"{names[m]:8} 8x 10k {r[0]:+.3f} 15k {r[1]:+.3f} 20k {r[2]:+.3f} | diff {a[0]-r[0]:+.3f} {a[1]-r[1]:+.3f} {a[2]-r[2]:+.3f}")
+pr("\nE. Twin tone 19k + 20k, each at 0 dBFS into the model (+6 dBFS peak together): products re one tone (dB)")
+pr(f"{'':8}{'':9}{'d2 1k':>8}{'d3 18k':>8}{'d3 21k':>8}{'rest':>8}")
+for m in range(4):
+    for p in P:
+        A = spec(m, p, "twin"); f1, f2 = b(19000.0), b(20000.0); t = A[f2]
+        keep = {f1, f2, f2 - f1, 2*f1 - f2, 2*f2 - f1}
+        rest = 10 * np.log10(sum(A[k]**2 for k in range(low, N//2) if k not in keep) / t**2)
+        pr(f"{names[m]:8}{p:9}{db(A[f2-f1]/t):8.1f}{db(A[2*f1-f2]/t):8.1f}{db(A[2*f2-f1]/t):8.1f}{rest:8.1f}")
+pr("\nF. Whole-spectrum difference from 8x (dB re the output), worst over every hot signal")
+sigs = [f"{t}-{hz}" for t in ("p6", "p12") for hz in (1000, 3000, 7000, 12000, 18000)] + ["twin"]
+for m in range(4):
+    cells = []
+    for p in ("2x-adaa", "2x-off"):
+        w = max((dist(spec(m, p, s), spec(m, "8x", s)), s) for s in sigs); cells.append(f"{p} {w[0]:6.1f} ({w[1]})")
+    pr(f"{names[m]:8}" + "   ".join(cells))
+print("\n".join(o))

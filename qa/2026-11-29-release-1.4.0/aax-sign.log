@@ -1,0 +1,21 @@
+587-+ rm -rf /Volumes/Developer/OpenGrid/OpenPreamp/target/release-1.4.0-work/pace
+588-+ mkdir -p /Volumes/Developer/OpenGrid/OpenPreamp/target/release-1.4.0-work/pace
+589:+ /Applications/PACEAntiPiracy/Eden/Fusion/Current/bin/wraptool sign --verbose --account mistamin --wcguid 9B14E120-CF31-11F1-BD18-005056928F3B --signid Developer\ ID\ Application:\ Marcos\ Deida\
+590-Signing this executable:     ""/Volumes/Developer/OpenGrid/OpenPreamp/target/dist-1.4.0/OpenPreamp.aaxplugin""
+591-  to this output location:    ""/Volumes/Developer/OpenGrid/OpenPreamp/target/release-1.4.0-work/pace/OpenPreamp.aaxplugin""
+592-  with this wrap config guid: "9B14E120-CF31-11F1-BD18-005056928F3B"
+593-
+594-Asking the server for wrap data associated with the specified GUID...
+595-  The cached wrap config is up-to-date...
+596-  The cached wrapper binaries appear valid...
+597-
+598-Digitally signing the target executable with the following credentials:
+599-  codesign tool signing identity: "Developer ID Application: Marcos Deida (ZQYU67JUBH)"
+600-
+601-Checking the "PACE Tools" license to run this tool...
+The caller specified a flat file, not a package. Only packages can be wrapped.
+
+The binary was signed, but not wrapped.
+
+Verify operation completed.
+

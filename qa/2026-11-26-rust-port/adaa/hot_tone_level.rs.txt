@@ -1,0 +1,58 @@
+//! TEMPORARY: fundamental level and output peak of hot tones, Standard models, per ADAA variant,
+//! against the reference ADAA off at 4x (copied into examples/ only while measuring).
+use openpreamp::dsp::adaa::BLEND;
+use openpreamp::dsp::multirate::Multirate;
+use openpreamp::dsp::preamp::{Preamp, PreampType};
+use std::f64::consts::PI;
+use std::sync::atomic::Ordering;
+const RATE: f64 = 48000.0;
+const N: usize = 1 << 16;
+const SETTLE: usize = 2 * 48000;
+const BLOCK: usize = 512;
+fn render(t: PreampType, factor: usize, adaa: bool, blend: u8, hz: f64, amp: f64) -> Vec<f64> {
+    BLEND.store(blend, Ordering::Relaxed);
+    let mut m = Multirate::new(RATE, BLOCK);
+    m.set(factor);
+    let mut p = Preamp::default();
+    p.prepare(RATE);
+    p.set_sample_rate(RATE * factor as f64);
+    p.set_type(t);
+    p.set_adaa_enabled(adaa);
+    let k = ((hz * N as f64 / RATE).round() as usize) | 1;
+    let mut out = Vec::new();
+    let mut buf = vec![0.0f32; BLOCK];
+    for start in (0..SETTLE + N).step_by(BLOCK) {
+        for (i, s) in buf.iter_mut().enumerate() {
+            *s = (amp * (2.0 * PI * k as f64 * (start + i) as f64 / N as f64).sin()) as f32;
+        }
+        m.process(&mut [&mut buf[..]], BLOCK, |up| p.process(up[0], 0));
+        if start >= SETTLE {
+            out.extend(buf.iter().map(|&s| s as f64));
+        }
+    }
+    out
+}
+fn h1(y: &[f64], hz: f64) -> f64 {
+    let k = ((hz * N as f64 / RATE).round() as usize) | 1;
+    let w = 2.0 * PI * k as f64 / N as f64;
+    let (re, im) = y.iter().enumerate().fold((0.0, 0.0), |(r, i), (n, v)| (r + v * (w * n as f64).cos(), i + v * (w * n as f64).sin()));
+    20.0 * (2.0 * re.hypot(im) / N as f64).log10()
+}
+fn main() {
+    println!("model    tone  amp | fundamental dB error vs 4x off (1x,2x,4x) for: off | knee blend | no blend || peak: ref | off1x knee1x noblend1x noblend2x");
+    for (name, t) in [("Brit", PreampType::Brit), ("N-Type", PreampType::NType), ("FSF", PreampType::Fsf), ("A-Type", PreampType::AType)] {
+        for hz in [3000.0, 7000.0, 12000.0, 18000.0] {
+            for amp in [1.0, 2.0, 4.0] {
+                let r = render(t, 4, false, 0, hz, amp);
+                let (rh, rp) = (h1(&r, hz), r.iter().fold(0.0f64, |a, v| a.max(v.abs())));
+                let mut cells = Vec::new();
+                for (adaa, blend) in [(false, 0u8), (true, 0), (true, 1)] {
+                    let e: Vec<String> = [1usize, 2, 4].iter().map(|&f| format!("{:+.2}", h1(&render(t, f, adaa, blend, hz, amp), hz) - rh)).collect();
+                    cells.push(e.join(","));
+                }
+                let pk = |f, a, b| render(t, f, a, b, hz, amp).iter().fold(0.0f64, |m, v| m.max(v.abs()));
+                println!("{name:<7} {:>5.0} {amp:>4} | {} | {} | {} || {:.3} | {:.3} {:.3} {:.3} {:.3}", hz, cells[0], cells[1], cells[2], rp, pk(1, false, 0), pk(1, true, 0), pk(1, true, 1), pk(2, true, 1));
+            }
+        }
+    }
+}

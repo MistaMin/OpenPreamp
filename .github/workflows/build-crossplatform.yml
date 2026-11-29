@@ -1,9 +1,8 @@
 name: Cross-Platform Builds (Windows & Linux x86_64)
 
+# Builds the 1.3.0 C++ source. By hand only: from 1.4.0 the release is built by native-builds.yml.
 on:
   workflow_dispatch:
-  push:
-    tags: ["v*"]
 
 permissions:
   contents: write
