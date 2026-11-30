@@ -318,10 +318,7 @@ impl OpenPreamp {
         pr.multirate.process(io, frames, |up| {
             for (ch, data) in up.iter_mut().enumerate() {
                 if reduced {
-                    let k = &mut kernels[ch];
-                    for x in data.iter_mut() {
-                        *x = k.process(bank, *x as f64) as f32;
-                    }
+                    kernels[ch].process_block(bank, data);
                 } else {
                     preamp.process(data, ch);
                 }

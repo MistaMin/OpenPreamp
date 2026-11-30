@@ -191,24 +191,31 @@ impl Preamp {
                 const OUT_DRIVE: f64 = 1.35;
                 const OUT_ASYM: f64 = 0.08;
                 let mode = self.adaa_mode();
-                for x in data.iter_mut() {
-                    let s = *x as f64;
-                    let st = &mut self.f_adaa[ch];
-                    let inp = st[0].step(
-                        s,
-                        (IN_W1 * (IN_K1 * s).tanh() + IN_W2 * (IN_K2 * s).tanh()) / IN_NORM + IN_ASYM * s * s,
-                        (IN_W1 * adaa::log_cosh(IN_K1 * s) / IN_K1 + IN_W2 * adaa::log_cosh(IN_K2 * s) / IN_K2) / IN_NORM + IN_ASYM * s * s * s / 3.0,
-                        1.0,
-                        mode,
-                    );
-                    let y = st[1].step(
-                        inp,
-                        (OUT_DRIVE * inp).tanh() / OUT_DRIVE + OUT_ASYM * inp * inp.abs(),
-                        adaa::log_cosh(OUT_DRIVE * inp) / (OUT_DRIVE * OUT_DRIVE) + OUT_ASYM * inp * inp * inp.abs() / 3.0,
-                        1.0,
-                        mode,
-                    );
-                    *x = if circuit { self.lp[ch].process(self.hp[ch].process(y as f32)) } else { y as f32 };
+                let st = &mut self.f_adaa[ch];
+                let (hp, lp) = (&mut self.hp[ch], &mut self.lp[ch]);
+                let mut t = [0.0f64; 64];
+                for run in data.chunks_mut(64) {
+                    let t = &mut t[..run.len()];
+                    for (x, inp) in run.iter().zip(t.iter_mut()) {
+                        let s = *x as f64;
+                        *inp = st[0].step(
+                            s,
+                            (IN_W1 * (IN_K1 * s).tanh() + IN_W2 * (IN_K2 * s).tanh()) / IN_NORM + IN_ASYM * s * s,
+                            (IN_W1 * adaa::log_cosh(IN_K1 * s) / IN_K1 + IN_W2 * adaa::log_cosh(IN_K2 * s) / IN_K2) / IN_NORM + IN_ASYM * s * s * s / 3.0,
+                            1.0,
+                            mode,
+                        );
+                    }
+                    for (x, &inp) in run.iter_mut().zip(t.iter()) {
+                        let y = st[1].step(
+                            inp,
+                            (OUT_DRIVE * inp).tanh() / OUT_DRIVE + OUT_ASYM * inp * inp.abs(),
+                            adaa::log_cosh(OUT_DRIVE * inp) / (OUT_DRIVE * OUT_DRIVE) + OUT_ASYM * inp * inp * inp.abs() / 3.0,
+                            1.0,
+                            mode,
+                        );
+                        *x = if circuit { lp.process(hp.process(y as f32)) } else { y as f32 };
+                    }
                 }
             }
             PreampType::AType => {
@@ -240,52 +247,74 @@ impl Preamp {
         let kappa = BRIT_KAPPA;
         let legs = leg_table();
         let mode = self.adaa_mode();
-        for x in data.iter_mut() {
-            let v = *x as f64 * V_SCALE;
-            let leg_a = legs.leg(v);
-            let leg_b = legs.leg(-v);
-            let st = &mut self.b_adaa[ch];
-            let mut o1 = st[0].step(
-                v,
-                0.5 * SWING * ((1.0 + LEG_MISMATCH) * leg_a - leg_b - LEG_MISMATCH),
-                0.5 * SWING * ((1.0 + LEG_MISMATCH) * adaa::leg_f(leg_a, kappa) + adaa::leg_f(leg_b, kappa) - LEG_MISMATCH * v),
-                0.5 * SWING * (2.0 + LEG_MISMATCH) / (1.0 + kappa),
-                mode,
-            );
-            o1 = st[1].step(o1, rail_limit(o1, RAIL_CLIP), adaa::rail_limit_f(o1, RAIL_CLIP), 1.0, mode);
-            let b = &mut self.brit[ch];
-            if circuit {
-                b[0] += self.brit_a[0] * (o1 - b[0]);
-                o1 -= b[0];
+        let st = &mut self.b_adaa[ch];
+        let (b, brit_a) = (&mut self.brit[ch], self.brit_a);
+        let mut t = [0.0f64; 64];
+        for run in data.chunks_mut(64) {
+            let t = &mut t[..run.len()];
+            for (x, o) in run.iter().zip(t.iter_mut()) {
+                let v = *x as f64 * V_SCALE;
+                let leg_a = legs.leg(v);
+                let leg_b = legs.leg(-v);
+                *o = st[0].step(
+                    v,
+                    0.5 * SWING * ((1.0 + LEG_MISMATCH) * leg_a - leg_b - LEG_MISMATCH),
+                    0.5 * SWING * ((1.0 + LEG_MISMATCH) * adaa::leg_f(leg_a, kappa) + adaa::leg_f(leg_b, kappa) - LEG_MISMATCH * v),
+                    0.5 * SWING * (2.0 + LEG_MISMATCH) / (1.0 + kappa),
+                    mode,
+                );
             }
-            let mut o2 = st[2].step(o1, rail_limit(o1, RAIL_CLIP), adaa::rail_limit_f(o1, RAIL_CLIP), 1.0, mode);
-            if circuit {
-                b[1] += self.brit_a[1] * (o2 - b[1]);
-                o2 -= b[1];
-                b[2] += self.brit_a[2] * (o2 - b[2]);
-                o2 -= b[2];
+            for o in t.iter_mut() {
+                let mut o1 = st[1].step(*o, rail_limit(*o, RAIL_CLIP), adaa::rail_limit_f(*o, RAIL_CLIP), 1.0, mode);
+                if circuit {
+                    b[0] += brit_a[0] * (o1 - b[0]);
+                    o1 -= b[0];
+                }
+                *o = o1;
             }
-            *x = o2 as f32;
+            for (x, &o1) in run.iter_mut().zip(t.iter()) {
+                let mut o2 = st[2].step(o1, rail_limit(o1, RAIL_CLIP), adaa::rail_limit_f(o1, RAIL_CLIP), 1.0, mode);
+                if circuit {
+                    b[1] += brit_a[1] * (o2 - b[1]);
+                    o2 -= b[1];
+                    b[2] += brit_a[2] * (o2 - b[2]);
+                    o2 -= b[2];
+                }
+                *x = o2 as f32;
+            }
         }
     }
 
-    /// N-Type static model at 0 dB drive (the netlist simulation is `process_circuit`).
+    /// N-Type static model at 0 dB drive (the netlist simulation is `process_circuit`). Run stage by
+    /// stage over short runs of samples: the stages share no state, so each sample sees the same
+    /// arithmetic as before, and the core gets many independent samples of one short stage at once.
     fn process_n(&mut self, data: &mut [f32], ch: usize) {
+        const RUN: usize = 64;
         let mode = self.adaa_mode();
         let [gain_loop, drive_loop] = n_loops();
-        for x in data.iter_mut() {
-            let v0 = *x as f64;
-            let st = &mut self.n_adaa[ch];
-            let v = st[0].step(v0, core_saturate(v0, 2.0), adaa::core_saturate_f(v0, 2.0), 1.0, mode);
-            let mut y1 = gain_loop.process(v);
-            y1 = st[1].step(y1, asym_limit(y1, 1.5, 1.1), adaa::asym_limit_f(y1, 1.5, 1.1), 1.0, mode);
-            self.n_dc1[ch] += self.dc_a * (y1 - self.n_dc1[ch]);
-            y1 -= self.n_dc1[ch];
-            let mut y2 = drive_loop.process(y1);
-            y2 = st[2].step(y2, asym_limit(y2, 1.6, 1.3), adaa::asym_limit_f(y2, 1.6, 1.3), 1.0, mode);
-            self.n_dc2[ch] += self.dc_a * (y2 - self.n_dc2[ch]);
-            y2 -= self.n_dc2[ch];
-            *x = st[3].step(y2, core_saturate(y2, 2.5), adaa::core_saturate_f(y2, 2.5), 1.0, mode) as f32;
+        let dc_a = self.dc_a;
+        let st = &mut self.n_adaa[ch];
+        let (dc1, dc2) = (&mut self.n_dc1[ch], &mut self.n_dc2[ch]);
+        let mut t = [0.0f64; RUN];
+        for run in data.chunks_mut(RUN) {
+            let t = &mut t[..run.len()];
+            for (x, y) in run.iter().zip(t.iter_mut()) {
+                let v0 = *x as f64;
+                let v = st[0].step(v0, core_saturate(v0, 2.0), adaa::core_saturate_f(v0, 2.0), 1.0, mode);
+                *y = gain_loop.process(v);
+            }
+            for y in t.iter_mut() {
+                let mut y1 = st[1].step(*y, asym_limit(*y, 1.5, 1.1), adaa::asym_limit_f(*y, 1.5, 1.1), 1.0, mode);
+                *dc1 += dc_a * (y1 - *dc1);
+                y1 -= *dc1;
+                *y = drive_loop.process(y1);
+            }
+            for (x, y) in run.iter_mut().zip(t.iter()) {
+                let mut y2 = st[2].step(*y, asym_limit(*y, 1.6, 1.3), adaa::asym_limit_f(*y, 1.6, 1.3), 1.0, mode);
+                *dc2 += dc_a * (y2 - *dc2);
+                y2 -= *dc2;
+                *x = st[3].step(y2, core_saturate(y2, 2.5), adaa::core_saturate_f(y2, 2.5), 1.0, mode) as f32;
+            }
         }
     }
 

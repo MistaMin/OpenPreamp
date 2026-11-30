@@ -429,6 +429,63 @@ impl Kernel {
     }
 }
 
+impl Kernel {
+    /// [`Kernel::process`] over a block. Brit (no transformer cores) runs stage by stage over runs of
+    /// samples: the stages share no state, so every sample sees the same arithmetic in the same order.
+    pub fn process_block(&mut self, bank: &Bank, data: &mut [f32]) {
+        const RUN: usize = 64;
+        let c = bank.get(self.model, self.factor);
+        if c.spec.input_core || c.spec.output_core || c.spec.coupling_charge_hz > 0.0 {
+            // The transformer recursions bound these models (stage by stage measured slower): one
+            // sample at a time.
+            for x in data.iter_mut() {
+                *x = self.process(bank, *x as f64) as f32;
+            }
+            return;
+        }
+        let (adaa, factor) = (self.use_adaa, self.factor);
+        let mut t = [0.0f64; RUN];
+        for run in data.chunks_mut(RUN) {
+            let t = &mut t[..run.len()];
+            for (x, v) in run.iter().zip(t.iter_mut()) {
+                let x = *x as f64;
+                if !x.is_finite() {
+                    self.input_state = 0.0;
+                    self.first = Stage::default();
+                    continue;
+                }
+                let u = highpass(x, &mut self.input_state, c.input_g);
+                *v = clip(&c.first, &c.emphasis[0], u, adaa, factor, &mut self.first);
+            }
+            for (x, v) in run.iter().zip(t.iter_mut()) {
+                if !(*x as f64).is_finite() {
+                    self.coupling_state = 0.0;
+                    self.envelope = 0.0;
+                    self.second = Stage::default();
+                    continue;
+                }
+                let w = highpass(*v, &mut self.coupling_state, c.coupling_g);
+                *v = clip(&c.second, &c.emphasis[1], w, adaa, factor, &mut self.second);
+            }
+            for (x, &v) in run.iter_mut().zip(t.iter()) {
+                if !(*x as f64).is_finite() {
+                    self.output_state = 0.0;
+                    self.response = [0.0; 10];
+                    *x = 0.0;
+                    continue;
+                }
+                let v = highpass(v, &mut self.output_state, c.output_g);
+                let (mut even, mut odd) = (0.0, 0.0);
+                for i in (0..10).step_by(2) {
+                    even += c.spec.weights[i] * highpass(v, &mut self.response[i], c.response_g[i]);
+                    odd += c.spec.weights[i + 1] * highpass(v, &mut self.response[i + 1], c.response_g[i + 1]);
+                }
+                *x = (even + odd) as f32;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
