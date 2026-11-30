@@ -9,6 +9,8 @@
 // comparisons that also catch NaN.
 #![allow(clippy::approx_constant, clippy::needless_range_loop, clippy::neg_cmp_op_on_partial_ord)]
 
+use super::kernels;
+
 #[derive(Debug, Clone, Copy)]
 pub struct NpnModel {
     pub is: f64,
@@ -420,6 +422,8 @@ pub struct Solver {
     /// The assembly in progress leaves the control-only stamps to `jac_const`.
     const_in_base: bool,
     use_prefix: bool,
+    /// The generated straight-line solve written for the present frozen plan, if there is one.
+    kernel: Option<kernels::SolvePair>,
     /// Positions of `jac` an iteration writes (a state-dependent stamp or the elimination of the
     /// columns after `nconst`), and how many of them.
     live: Vec<usize>,
@@ -639,6 +643,21 @@ impl Solver {
         self.init_history();
         self.build_symbolic();
         ok
+    }
+
+    /// The frozen plan as `tools/gen_solver_kernels.py` reads it.
+    #[cfg(test)]
+    pub(super) fn kernel_plan(&self) -> String {
+        let cols: Vec<String> = self.p_cols.iter().map(|c| format!("[{},{},{},{},{},{},{},{}]", c.piv, c.prow, c.prow_off, c.c, c.nz0, c.nz1, c.el0, c.el1)).collect();
+        let (nz_end, el_end) = self.p_cols.last().map_or((0, 0), |c| (c.nz1 as usize, c.el1 as usize));
+        let els: Vec<String> = self.p_els[..el_end].iter().map(|e| format!("[{},{}]", e.row_off, e.rrow)).collect();
+        format!("{{\"n\":{},\"nconst\":{},\"jac\":{},\"rhs\":{},\"cols\":[{}],\"nz\":{:?},\"els\":[{}]}}", self.n, self.nconst, self.jac.len(), self.rhs.len(), cols.join(","), &self.p_nz[..nz_end], els.join(","))
+    }
+
+    /// Whether a generated kernel is in use.
+    #[cfg(test)]
+    pub(super) fn has_kernel(&self) -> bool {
+        self.kernel.is_some()
     }
 
     pub fn sample_rate(&self) -> f64 {
@@ -1467,6 +1486,7 @@ impl Solver {
         }
         self.live.clear();
         self.live.resize(n * n, 0);
+        self.kernel = None;
         self.nconst = 0;
         if self.use_prefix && self.inv_pos.len() == n {
             while self.nconst < n && self.const_var[self.inv_pos[self.nconst]] && self.const_row[self.rp_s[self.nconst]] {
@@ -1474,6 +1494,12 @@ impl Solver {
             }
         }
         self.const_stale = true;
+        if let (Some(nz_end), Some(el_end)) = (self.p_cols.last().map(|c| c.nz1 as usize), self.p_cols.last().map(|c| c.el1 as usize)) {
+            let col = |c: &PCol| [c.piv, c.prow, c.prow_off, c.c, c.nz0, c.nz1, c.el0, c.el1];
+            self.kernel = kernels::ALL.iter().find(|k| {
+                n == k.n && self.nconst == k.nconst && self.p_cols.iter().map(col).eq(k.cols.iter().copied()) && self.p_nz.get(..nz_end) == Some(k.nz) && self.p_els.get(..el_end).is_some_and(|e| e.iter().map(|e| [e.row_off, e.rrow]).eq(k.els.iter().copied()))
+            }).map(|k| k.solve_pair);
+        }
         self.pattern_scratch = pt;
         self.static_ok = true;
     }
@@ -1727,7 +1753,12 @@ impl Solver {
             if together {
                 a.assemble_current(true);
                 b.assemble_current(true);
-                if solve_frozen_pair(&mut a.jac, &mut a.rhs, &mut a.sol, &a.f, &mut a.kept, &mut b.jac, &mut b.rhs, &mut b.sol, &b.f, &mut b.kept, &a.p_cols, &a.p_nz, &a.p_els, a.nconst) {
+                // Both are on one plan (`rp_s` and `nconst` are equal), so one kernel serves both.
+                let solved = match a.kernel {
+                    Some(solve_pair) => solve_pair(&mut a.jac, &mut a.rhs, &mut a.sol, &a.f, &mut a.kept, &mut b.jac, &mut b.rhs, &mut b.sol, &b.f, &mut b.kept),
+                    None => solve_frozen_pair(&mut a.jac, &mut a.rhs, &mut a.sol, &a.f, &mut a.kept, &mut b.jac, &mut b.rhs, &mut b.sol, &b.f, &mut b.kept, &a.p_cols, &a.p_nz, &a.p_els, a.nconst),
+                };
+                if solved {
                     (a.factored, b.factored) = (true, true);
                     a.take_solution();
                     b.take_solution();

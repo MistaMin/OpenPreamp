@@ -5,6 +5,7 @@
 pub mod adaa;
 pub mod biquad;
 pub mod circuits;
+mod kernels;
 pub mod cuts;
 pub mod meter;
 pub mod multirate;
