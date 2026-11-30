@@ -294,6 +294,8 @@ fn solve_frozen_pair(ja: &mut [f64], ra: &mut [f64], sa: &mut [f64], fa: &[f64],
     true
 }
 
+/// Newton stops a sample's iteration when its last correction is below this many volts.
+const STEP_TOL: f64 = 1e-5;
 const VT: f64 = 0.02585;
 const V_LIM: f64 = 0.95;
 
@@ -589,7 +591,7 @@ impl Solver {
     /// Advance one sample (inputs already set with `set_fixed`).
     pub fn step(&mut self) {
         self.x_save.copy_from_slice(&self.x);
-        if !self.newton(8, 1e-7, 5.0) {
+        if !self.newton(8, STEP_TOL, 5.0) {
             self.recover();
         }
         self.finish_step();
@@ -601,7 +603,7 @@ impl Solver {
     pub fn step_pair(a: &mut Solver, b: &mut Solver) {
         a.x_save.copy_from_slice(&a.x);
         b.x_save.copy_from_slice(&b.x);
-        let (ok_a, ok_b) = Solver::newton_pair(a, b, 8, 1e-7, 5.0);
+        let (ok_a, ok_b) = Solver::newton_pair(a, b, 8, STEP_TOL, 5.0);
         if !ok_a {
             a.recover();
         }
