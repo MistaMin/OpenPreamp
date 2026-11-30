@@ -316,6 +316,12 @@ impl OpenPreamp {
         }
         let (preamp, kernels, bank, reduced) = (&mut self.preamp, &mut self.kernels, &pr.bank, self.reduced.is_some());
         pr.multirate.process(io, frames, |up| {
+            // A stereo pair on an HQ netlist steps its two circuit solvers together.
+            if let ([l, r], false) = (&mut *up, reduced) {
+                if preamp.process_hq_pair(l, r) {
+                    return;
+                }
+            }
             for (ch, data) in up.iter_mut().enumerate() {
                 if reduced {
                     kernels[ch].process_block(bank, data);

@@ -8,6 +8,7 @@
 use super::adaa::{self, Mode, Residual};
 use super::biquad::{self, Biquad};
 use super::circuits::{AType, Brit, Circuit, Fsf, NType};
+use super::solver::Solver;
 use super::reduced::Curve;
 use std::f64::consts::PI;
 
@@ -165,6 +166,25 @@ impl Preamp {
         let (t, on) = (self.kind, self.circuit_on);
         self.ensure_config(t, on);
         self.process_channel(data, ch, t, on);
+    }
+
+    /// The HQ netlists of a stereo pair, both channels at once. False when the setting is not an HQ
+    /// netlist; nothing is processed then.
+    pub fn process_hq_pair(&mut self, l: &mut [f32], r: &mut [f32]) -> bool {
+        if self.bypassed || !self.circuit_on {
+            return false;
+        }
+        let t = self.kind;
+        self.ensure_config(t, true);
+        let set = &mut self.gain_set;
+        match t {
+            PreampType::NType if self.n_ok => process_circuit_pair(&mut self.n_circ, set, l, r),
+            PreampType::Brit if self.b_ok => process_circuit_pair(&mut self.b_circ, set, l, r),
+            PreampType::Fsf if self.f_ok => process_circuit_pair(&mut self.f_circ, set, l, r),
+            PreampType::AType if self.a_ok => process_circuit_pair(&mut self.a_circ, set, l, r),
+            _ => return false,
+        }
+        true
     }
 
     fn process_channel(&mut self, data: &mut [f32], ch: usize, t: PreampType, circuit: bool) {
@@ -416,6 +436,39 @@ fn netlists() -> &'static Netlists {
         x.ok[3] = x.a[0].prepare(CIRCUIT_RATE) & x.a[1].prepare(CIRCUIT_RATE);
         x
     })
+}
+
+/// Both channels of a stereo pair through their netlists, the two solvers stepped together
+/// (`Solver::step_pair`). Each channel gets what `process_circuit` gives it alone.
+fn process_circuit_pair<C: Circuit>(circuits: &mut [C; MAX_CH], gain_set: &mut [bool; MAX_CH], l: &mut [f32], r: &mut [f32]) {
+    let [a, b] = circuits;
+    for (xl, xr) in l.iter_mut().zip(r.iter_mut()) {
+        if !gain_set[0] {
+            a.set_gain(1.0);
+            gain_set[0] = true;
+        }
+        if !gain_set[1] {
+            b.set_gain(1.0);
+            gain_set[1] = true;
+        }
+        a.set_input(*xl as f64);
+        b.set_input(*xr as f64);
+        Solver::step_pair(a.solver(), b.solver());
+        *xl = circuit_output(a, &mut gain_set[0]);
+        *xr = circuit_output(b, &mut gain_set[1]);
+    }
+}
+
+/// The circuit's output sample; a circuit that left the finite range goes back to its operating point.
+fn circuit_output<C: Circuit>(c: &mut C, gain_set: &mut bool) -> f32 {
+    let y = c.output();
+    if y.is_finite() {
+        y as f32
+    } else {
+        c.restore_dc();
+        *gain_set = false;
+        0.0
+    }
 }
 
 /// Full netlist simulation at the running rate, at OpenPreamp's fixed 0 dB circuit gain.
