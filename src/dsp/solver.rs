@@ -871,7 +871,7 @@ impl Solver {
             let x2 = xx * xx;
             let x4 = x2 * x2;
             let u = 1.0 + x4 * x4;
-            let ui = u.powf(-0.125);
+            let ui = 1.0 / u.sqrt().sqrt().sqrt();
             let vt_ = b.vmax * xx * ui;
             let dv = b.gain * ui / u;
             let cur = (vt_ - self.v(b.out)) * b.g;

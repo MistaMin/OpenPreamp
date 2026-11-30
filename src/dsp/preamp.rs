@@ -218,19 +218,21 @@ impl Preamp {
                     let t = &mut t[..run.len()];
                     for (x, inp) in run.iter().zip(t.iter_mut()) {
                         let s = *x as f64;
+                        let ((t1, l1), (t2, l2)) = (adaa::tanh_log_cosh(IN_K1 * s), adaa::tanh_log_cosh(IN_K2 * s));
                         *inp = st[0].step(
                             s,
-                            (IN_W1 * (IN_K1 * s).tanh() + IN_W2 * (IN_K2 * s).tanh()) / IN_NORM + IN_ASYM * s * s,
-                            (IN_W1 * adaa::log_cosh(IN_K1 * s) / IN_K1 + IN_W2 * adaa::log_cosh(IN_K2 * s) / IN_K2) / IN_NORM + IN_ASYM * s * s * s / 3.0,
+                            (IN_W1 * t1 + IN_W2 * t2) / IN_NORM + IN_ASYM * s * s,
+                            (IN_W1 * l1 / IN_K1 + IN_W2 * l2 / IN_K2) / IN_NORM + IN_ASYM * s * s * s / 3.0,
                             1.0,
                             mode,
                         );
                     }
                     for (x, &inp) in run.iter_mut().zip(t.iter()) {
+                        let (t3, l3) = adaa::tanh_log_cosh(OUT_DRIVE * inp);
                         let y = st[1].step(
                             inp,
-                            (OUT_DRIVE * inp).tanh() / OUT_DRIVE + OUT_ASYM * inp * inp.abs(),
-                            adaa::log_cosh(OUT_DRIVE * inp) / (OUT_DRIVE * OUT_DRIVE) + OUT_ASYM * inp * inp * inp.abs() / 3.0,
+                            t3 / OUT_DRIVE + OUT_ASYM * inp * inp.abs(),
+                            l3 / (OUT_DRIVE * OUT_DRIVE) + OUT_ASYM * inp * inp * inp.abs() / 3.0,
                             1.0,
                             mode,
                         );
@@ -242,10 +244,11 @@ impl Preamp {
                 let mode = self.adaa_mode();
                 for x in data.iter_mut() {
                     let v = *x as f64;
+                    let (t, l) = adaa::tanh_log_cosh(1.4 * v);
                     *x = self.a_adaa[ch].step(
                         v,
-                        (1.4 * v).tanh() / 1.4 + 0.03 * v * v.abs(),
-                        adaa::log_cosh(1.4 * v) / (1.4 * 1.4) + 0.01 * v * v * v.abs(),
+                        t / 1.4 + 0.03 * v * v.abs(),
+                        l / (1.4 * 1.4) + 0.01 * v * v * v.abs(),
                         1.0,
                         mode,
                     ) as f32;
@@ -616,7 +619,7 @@ fn rail_limit(v: f64, rail: f64) -> f64 {
     let t = v.abs() / rail;
     let t2 = t * t;
     let t4 = t2 * t2;
-    v / (1.0 + t4 * t4).powf(0.125)
+    v / (1.0 + t4 * t4).sqrt().sqrt().sqrt()
 }
 
 #[cfg(test)]
