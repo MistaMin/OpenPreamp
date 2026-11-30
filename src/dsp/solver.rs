@@ -145,41 +145,44 @@ struct PEl {
 ///   comes after the column, which changes nothing: a failed solve is thrown away and redone;
 /// - the unknown solved last kept in a register for the next row of the back substitution, which is
 ///   a chain of dependent steps (a store and reload cost more than the arithmetic).
-fn solve_frozen(jac: &mut [f64], rhs: &mut [f64], sol: &mut [f64], f: &[f64], cols: &[PCol], nzk: &[u32], els: &[PEl]) -> bool {
+#[allow(clippy::too_many_arguments)]
+fn solve_frozen(jac: &mut [f64], rhs: &mut [f64], sol: &mut [f64], f: &[f64], cols: &[PCol], nzk: &[u32], els: &[PEl], kept: &mut [f64]) -> bool {
     if !jac.len().is_power_of_two() || !rhs.len().is_power_of_two() || !sol.len().is_power_of_two() {
         return false;
     }
-    let (jm, rm, sm) = (jac.len() - 1, rhs.len() - 1, sol.len() - 1);
+    let (jm, rm) = (jac.len() - 1, rhs.len() - 1);
     for (r, f) in rhs.iter_mut().zip(f) {
         *r = -f;
     }
     for col in cols {
-        let (Some(nz), Some(el)) = (nzk.get(col.nz0 as usize..col.nz1 as usize), els.get(col.el0 as usize..col.el1 as usize)) else { return false };
+        let (Some(nz), Some(el), Some(kept)) = (nzk.get(col.nz0 as usize..col.nz1 as usize), els.get(col.el0 as usize..col.el1 as usize), kept.get_mut(col.el0 as usize..col.el1 as usize)) else { return false };
         let (pr, c) = (col.prow_off as usize, col.c as usize);
         let pivot = jac[col.piv as usize & jm];
         let mut mx = pivot.abs();
         let inv = 1.0 / pivot;
         let bp = rhs[col.prow as usize & rm];
-        match el.split_first() {
-            Some((first, rest)) => {
+        match (el.split_first(), kept.split_first_mut()) {
+            (Some((first, rest)), Some((kept_first, kept_rest))) => {
                 let row = first.row_off as usize;
                 let m = jac[(row + c) & jm] * inv;
+                *kept_first = m;
                 for &k in nz {
                     let p = jac[(pr + k as usize) & jm];
                     mx = mx.max(p.abs());
                     jac[(row + k as usize) & jm] -= m * p;
                 }
                 rhs[first.rrow as usize & rm] -= m * bp;
-                for e in rest {
+                for (e, kept) in rest.iter().zip(kept_rest) {
                     let row = e.row_off as usize;
                     let m = jac[(row + c) & jm] * inv;
+                    *kept = m;
                     for &k in nz {
                         jac[(row + k as usize) & jm] -= m * jac[(pr + k as usize) & jm];
                     }
                     rhs[e.rrow as usize & rm] -= m * bp;
                 }
             }
-            None => {
+            _ => {
                 for &k in nz {
                     mx = mx.max(jac[(pr + k as usize) & jm].abs());
                 }
@@ -189,6 +192,13 @@ fn solve_frozen(jac: &mut [f64], rhs: &mut [f64], sol: &mut [f64], f: &[f64], co
             return false;
         }
     }
+    back_substitute(jac, rhs, sol, cols, nzk)
+}
+
+/// The back substitution of [`solve_frozen`] on an eliminated matrix.
+#[inline(always)]
+fn back_substitute(jac: &[f64], rhs: &[f64], sol: &mut [f64], cols: &[PCol], nzk: &[u32]) -> bool {
+    let (jm, rm, sm) = (jac.len() - 1, rhs.len() - 1, sol.len() - 1);
     let (mut last_i, mut last_v) = (usize::MAX, 0.0f64);
     for col in cols.iter().rev() {
         let Some(nz) = nzk.get(col.nz0 as usize..col.nz1 as usize) else { return false };
@@ -208,11 +218,32 @@ fn solve_frozen(jac: &mut [f64], rhs: &mut [f64], sol: &mut [f64], f: &[f64], co
     true
 }
 
+/// A solve with the factors the last [`solve_frozen`] left: its kept multipliers on the new right-hand
+/// side, then the back substitution. The matrix is not touched (a chord, or modified Newton, step).
+#[allow(clippy::too_many_arguments)]
+fn solve_kept(jac: &[f64], rhs: &mut [f64], sol: &mut [f64], f: &[f64], cols: &[PCol], nzk: &[u32], els: &[PEl], kept: &[f64]) -> bool {
+    if !jac.len().is_power_of_two() || !rhs.len().is_power_of_two() || !sol.len().is_power_of_two() {
+        return false;
+    }
+    let rm = rhs.len() - 1;
+    for (r, f) in rhs.iter_mut().zip(f) {
+        *r = -f;
+    }
+    for col in cols {
+        let (Some(el), Some(kept)) = (els.get(col.el0 as usize..col.el1 as usize), kept.get(col.el0 as usize..col.el1 as usize)) else { return false };
+        let bp = rhs[col.prow as usize & rm];
+        for (e, m) in el.iter().zip(kept) {
+            rhs[e.rrow as usize & rm] -= m * bp;
+        }
+    }
+    back_substitute(jac, rhs, sol, cols, nzk)
+}
+
 /// [`solve_frozen`] for two systems of one structure (the two channels of a stereo pair): every
 /// operation is done for A, then for B. Each system gets exactly the arithmetic it gets alone; the
 /// two chains of dependent steps overlap in the processor. False when either meets a bad pivot.
 #[allow(clippy::too_many_arguments)]
-fn solve_frozen_pair(ja: &mut [f64], ra: &mut [f64], sa: &mut [f64], fa: &[f64], jb: &mut [f64], rb: &mut [f64], sb: &mut [f64], fb: &[f64], cols: &[PCol], nzk: &[u32], els: &[PEl]) -> bool {
+fn solve_frozen_pair(ja: &mut [f64], ra: &mut [f64], sa: &mut [f64], fa: &[f64], ka: &mut [f64], jb: &mut [f64], rb: &mut [f64], sb: &mut [f64], fb: &[f64], kb: &mut [f64], cols: &[PCol], nzk: &[u32], els: &[PEl]) -> bool {
     if !ja.len().is_power_of_two() || !ra.len().is_power_of_two() || !sa.len().is_power_of_two() || ja.len() != jb.len() || ra.len() != rb.len() || sa.len() != sb.len() {
         return false;
     }
@@ -224,17 +255,19 @@ fn solve_frozen_pair(ja: &mut [f64], ra: &mut [f64], sa: &mut [f64], fa: &[f64],
         *r = -f;
     }
     for col in cols {
-        let (Some(nz), Some(el)) = (nzk.get(col.nz0 as usize..col.nz1 as usize), els.get(col.el0 as usize..col.el1 as usize)) else { return false };
+        let run = col.el0 as usize..col.el1 as usize;
+        let (Some(nz), Some(el), Some(ka), Some(kb)) = (nzk.get(col.nz0 as usize..col.nz1 as usize), els.get(run.clone()), ka.get_mut(run.clone()), kb.get_mut(run)) else { return false };
         let (pr, c) = (col.prow_off as usize, col.c as usize);
         let (pa, pb) = (ja[col.piv as usize & jm], jb[col.piv as usize & jm]);
         let (mut mxa, mut mxb) = (pa.abs(), pb.abs());
         let (ia, ib) = (1.0 / pa, 1.0 / pb);
         let (bpa, bpb) = (ra[col.prow as usize & rm], rb[col.prow as usize & rm]);
-        match el.split_first() {
-            Some((first, rest)) => {
+        match (el.split_first(), ka.split_first_mut(), kb.split_first_mut()) {
+            (Some((first, rest)), Some((ka_first, ka_rest)), Some((kb_first, kb_rest))) => {
                 let row = first.row_off as usize;
                 let ma = ja[(row + c) & jm] * ia;
                 let mb = jb[(row + c) & jm] * ib;
+                (*ka_first, *kb_first) = (ma, mb);
                 for &k in nz {
                     let (s, t) = ((pr + k as usize) & jm, (row + k as usize) & jm);
                     let (qa, qb) = (ja[s], jb[s]);
@@ -245,10 +278,11 @@ fn solve_frozen_pair(ja: &mut [f64], ra: &mut [f64], sa: &mut [f64], fa: &[f64],
                 }
                 ra[first.rrow as usize & rm] -= ma * bpa;
                 rb[first.rrow as usize & rm] -= mb * bpb;
-                for e in rest {
+                for ((e, ka), kb) in rest.iter().zip(ka_rest).zip(kb_rest) {
                     let row = e.row_off as usize;
                     let ma = ja[(row + c) & jm] * ia;
                     let mb = jb[(row + c) & jm] * ib;
+                    (*ka, *kb) = (ma, mb);
                     for &k in nz {
                         let (s, t) = ((pr + k as usize) & jm, (row + k as usize) & jm);
                         ja[t] -= ma * ja[s];
@@ -258,7 +292,7 @@ fn solve_frozen_pair(ja: &mut [f64], ra: &mut [f64], sa: &mut [f64], fa: &[f64],
                     rb[e.rrow as usize & rm] -= mb * bpb;
                 }
             }
-            None => {
+            _ => {
                 for &k in nz {
                     let s = (pr + k as usize) & jm;
                     mxa = mxa.max(ja[s].abs());
@@ -296,6 +330,9 @@ fn solve_frozen_pair(ja: &mut [f64], ra: &mut [f64], sa: &mut [f64], fa: &[f64],
 
 /// Newton stops a sample's iteration when its last correction is below this many volts.
 const STEP_TOL: f64 = 1e-5;
+/// A full step with a largest correction below this many volts lets the next iteration of the
+/// sample reuse its factors (0 turns chord steps off).
+const CHORD_BELOW: f64 = 1e-3;
 const VT: f64 = 0.02585;
 const V_LIM: f64 = 0.95;
 
@@ -341,6 +378,13 @@ pub struct Solver {
     p_cols: Vec<PCol>,
     p_nz: Vec<u32>,
     p_els: Vec<PEl>,
+    /// The multipliers of the last frozen solve, and whether `jac` still holds its factors.
+    kept: Vec<f64>,
+    factored: bool,
+    /// The largest voltage correction of the last full, unlimited Newton step (infinite otherwise).
+    last_step: f64,
+    /// The assembly in progress builds the residual only: stamps leave the matrix alone.
+    residual_only: bool,
     /// Flat positions of `jac` the frozen elimination reads or writes, and how many of them.
     live: Vec<usize>,
     live_n: usize,
@@ -718,6 +762,9 @@ impl Solver {
 
     #[inline(always)]
     fn add_j(&mut self, row: usize, col: usize, val: f64) {
+        if self.residual_only {
+            return;
+        }
         let r = self.idx[row];
         let c = self.idx[col];
         if r >= 0 && c >= 0 {
@@ -728,6 +775,9 @@ impl Solver {
 
     #[inline(always)]
     fn add_jrc(&mut self, r: usize, col: usize, val: f64) {
+        if self.residual_only {
+            return;
+        }
         let c = self.idx[col];
         if c >= 0 {
             let p = r * self.n + self.col_pos[c as usize];
@@ -737,6 +787,9 @@ impl Solver {
 
     #[inline(always)]
     fn add_jcr(&mut self, row: usize, c: usize, val: f64) {
+        if self.residual_only {
+            return;
+        }
         let r = self.idx[row];
         if r >= 0 {
             let p = r as usize * self.n + self.col_pos[c];
@@ -746,6 +799,9 @@ impl Solver {
 
     #[inline(always)]
     fn add_jrr(&mut self, r: usize, c: usize, val: f64) {
+        if self.residual_only {
+            return;
+        }
         let p = r * self.n + self.col_pos[c];
         self.jac[p] += val;
     }
@@ -940,6 +996,7 @@ impl Solver {
     }
 
     fn assemble(&mut self) {
+        self.factored = false;
         self.f.fill(0.0);
         self.jac.fill(0.0);
         self.stamp_linear();
@@ -950,6 +1007,7 @@ impl Solver {
     /// `frozen`: only the positions the frozen elimination touches are refreshed (a fifth of the
     /// matrix or less); the rest may be stale, so the pivoting solve needs a full assembly.
     fn assemble_fast(&mut self, frozen: bool) {
+        self.factored = false;
         if frozen {
             for &i in &self.live[..self.live_n] {
                 self.jac[i] = self.jac_lin[i];
@@ -957,6 +1015,11 @@ impl Solver {
         } else {
             self.jac.copy_from_slice(&self.jac_lin);
         }
+        self.assemble_residual();
+    }
+
+    /// The residual `f` at the present state; with `residual_only` set the matrix is left as it is.
+    fn assemble_residual(&mut self) {
         // Each row summed in a register, in the order the entries were always added.
         let mut start = 0;
         for ((f, &b), &end) in self.f.iter_mut().zip(&self.bconst).zip(&self.lin_row_end) {
@@ -1074,6 +1137,7 @@ impl Solver {
 
     /// Solve jac * dx = -f with numeric row pivoting over a fixed column order.
     fn solve_dynamic(&mut self) -> bool {
+        self.factored = false;
         let n = self.n;
         for i in 0..n {
             self.rhs[i] = -self.f[i];
@@ -1136,9 +1200,10 @@ impl Solver {
     /// Fast path: pivot sequence and fill pattern frozen by `build_symbolic`. Returns false when a
     /// pivot has become unacceptably small.
     fn solve_static(&mut self) -> bool {
-        if !solve_frozen(&mut self.jac, &mut self.rhs, &mut self.sol, &self.f, &self.p_cols, &self.p_nz, &self.p_els) {
+        if !solve_frozen(&mut self.jac, &mut self.rhs, &mut self.sol, &self.f, &self.p_cols, &self.p_nz, &self.p_els, &mut self.kept) {
             return false;
         }
+        self.factored = true;
         self.take_solution();
         true
     }
@@ -1242,6 +1307,9 @@ impl Solver {
         self.p_nz.resize(n * n, 0);
         self.p_els.clear();
         self.p_els.resize(n * n, PEl::default());
+        self.kept.clear();
+        self.kept.resize(n * n, 0.0);
+        self.factored = false;
         for c in 0..n {
             let prow = self.rp_s[c];
             let (nz0, nz1) = (self.s_nz_start[c], self.s_nz_end[c]);
@@ -1410,9 +1478,9 @@ impl Solver {
     }
 
     fn newton(&mut self, max_it: usize, tol: f64, step_lim: f64) -> bool {
+        self.last_step = f64::INFINITY;
         for _ in 0..max_it {
-            self.assemble_current(self.static_ok);
-            if !self.solve_linear() {
+            if !self.assemble_and_solve() {
                 return false;
             }
             if self.apply_step(tol, step_lim) {
@@ -1420,6 +1488,37 @@ impl Solver {
             }
         }
         false
+    }
+
+    /// After a small enough full step the next correction reuses that step's factors (a chord
+    /// step): only the residual is assembled, and the solve is two substitutions.
+    fn chord_ready(&self) -> bool {
+        self.factored && self.last_step < CHORD_BELOW
+    }
+
+    fn assemble_chord(&mut self) {
+        self.residual_only = true;
+        self.assemble_residual();
+        self.residual_only = false;
+    }
+
+    fn solve_chord(&mut self) -> bool {
+        if !solve_kept(&self.jac, &mut self.rhs, &mut self.sol, &self.f, &self.p_cols, &self.p_nz, &self.p_els, &self.kept) {
+            return false;
+        }
+        self.take_solution();
+        true
+    }
+
+    /// One Newton iteration's linear solve, chord or full.
+    fn assemble_and_solve(&mut self) -> bool {
+        if self.chord_ready() {
+            self.assemble_chord();
+            self.solve_chord()
+        } else {
+            self.assemble_current(self.static_ok);
+            self.solve_linear()
+        }
     }
 
     /// Applies the correction, limited to `step_lim`; true when the iteration has converged.
@@ -1438,6 +1537,7 @@ impl Solver {
                 mi = mi.max(self.dx[k].abs());
             }
         }
+        self.last_step = if sc == 1.0 { mx } else { f64::INFINITY };
         sc == 1.0 && mx < tol && mi < tol * 1e-2
     }
 
@@ -1451,36 +1551,32 @@ impl Solver {
             Failed,
         }
         let (mut sa, mut sb) = (State::Running, State::Running);
+        (a.last_step, b.last_step) = (f64::INFINITY, f64::INFINITY);
         for _ in 0..max_it {
-            if sa == State::Running {
-                a.assemble_current(a.static_ok);
-            }
-            if sb == State::Running {
-                b.assemble_current(b.static_ok);
-            }
             let (mut solved_a, mut solved_b) = (false, false);
-            let together = sa == State::Running && sb == State::Running && a.static_ok && b.static_ok && a.n == b.n && a.rp_s == b.rp_s;
-            if together && solve_frozen_pair(&mut a.jac, &mut a.rhs, &mut a.sol, &a.f, &mut b.jac, &mut b.rhs, &mut b.sol, &b.f, &a.p_cols, &a.p_nz, &a.p_els) {
-                a.take_solution();
-                b.take_solution();
-                (solved_a, solved_b) = (true, true);
-            } else {
-                if together {
-                    // One of the two met a bad pivot; the paired solve overwrote both matrices.
-                    a.assemble_current(a.static_ok);
-                    b.assemble_current(b.static_ok);
+            let together = sa == State::Running && sb == State::Running && !a.chord_ready() && !b.chord_ready() && a.static_ok && b.static_ok && a.n == b.n && a.rp_s == b.rp_s;
+            if together {
+                a.assemble_current(true);
+                b.assemble_current(true);
+                if solve_frozen_pair(&mut a.jac, &mut a.rhs, &mut a.sol, &a.f, &mut a.kept, &mut b.jac, &mut b.rhs, &mut b.sol, &b.f, &mut b.kept, &a.p_cols, &a.p_nz, &a.p_els) {
+                    (a.factored, b.factored) = (true, true);
+                    a.take_solution();
+                    b.take_solution();
+                    (solved_a, solved_b) = (true, true);
                 }
-                if sa == State::Running {
-                    solved_a = a.solve_linear();
-                    if !solved_a {
-                        sa = State::Failed;
-                    }
+            }
+            // Alone: a chord step, a channel whose partner has finished, or a pair that met a bad
+            // pivot (the paired solve overwrote both matrices, so each assembles again).
+            if !solved_a && sa == State::Running {
+                solved_a = a.assemble_and_solve();
+                if !solved_a {
+                    sa = State::Failed;
                 }
-                if sb == State::Running {
-                    solved_b = b.solve_linear();
-                    if !solved_b {
-                        sb = State::Failed;
-                    }
+            }
+            if !solved_b && sb == State::Running {
+                solved_b = b.assemble_and_solve();
+                if !solved_b {
+                    sb = State::Failed;
                 }
             }
             if solved_a && a.apply_step(tol, step_lim) {
