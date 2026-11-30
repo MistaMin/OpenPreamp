@@ -145,6 +145,8 @@ struct Channel {
 const VU_ZETA: f64 = 0.82;
 const VU_WN: f64 = 14.0;
 const SINE_TO_RMS: f64 = PI / (2.0 * SQRT_2);
+/// Above this position (-120 dB) the needle is far from its 1e-9 floor for a whole sample.
+const VU_LINEAR_ABOVE: f64 = 1e-6;
 
 pub struct Meter {
     channels: [Channel; 2],
@@ -158,6 +160,9 @@ pub struct Meter {
     weight: usize,
     vu_substeps: usize,
     vu_step: f64,
+    /// One sample of the movement (all its substeps) as one linear step: rows for the position and
+    /// the velocity, columns for the old position, the old velocity and the rectified input.
+    vu_map: [[f64; 3]; 2],
     aes: bool,
 }
 
@@ -175,6 +180,7 @@ impl Default for Meter {
             weight: Z,
             vu_substeps: 1,
             vu_step: 1.0 / 48000.0,
+            vu_map: [[0.0; 3]; 2],
             aes: false,
         };
         m.prepare(48000.0);
@@ -204,6 +210,17 @@ impl Meter {
         self.rms_c = (-1.0 / (rate * 0.3)).exp();
         self.vu_substeps = ((192000.0 / rate).ceil() as usize).max(1);
         self.vu_step = 1.0 / (rate * self.vu_substeps as f64);
+        // The substeps are linear away from the needle's floor: run them on the three unit inputs.
+        let unit = |vu: f64, velocity: f64, a: f64| {
+            let (mut vu, mut velocity) = (vu, velocity);
+            for _ in 0..self.vu_substeps {
+                velocity += (VU_WN * VU_WN * (a * SINE_TO_RMS - vu) - 2.0 * VU_ZETA * VU_WN * velocity) * self.vu_step;
+                vu += velocity * self.vu_step;
+            }
+            [vu, velocity]
+        };
+        let (p, v, a) = (unit(1.0, 0.0, 0.0), unit(0.0, 1.0, 0.0), unit(0.0, 0.0, 1.0));
+        self.vu_map = [[p[0], v[0], a[0]], [p[1], v[1], a[1]]];
         let integration = if mode == DIN || mode == NORDIC { 0.005 } else { 0.010 };
         self.attack_c = (-(2.2 * 5f64.ln()) / (rate * integration)).exp();
         let fall_seconds = match mode {
@@ -278,12 +295,21 @@ impl Meter {
                 let x = d.map_or(0.0, |d| d[i] as f64);
                 if x.is_finite() { x.abs() } else { 0.0 }
             });
-            // Substeps keep the integration at 192 kHz or more, where the overswing is verified.
-            for _ in 0..self.vu_substeps {
-                for ch in 0..2 {
-                    let accel = VU_WN * VU_WN * (a[ch] * SINE_TO_RMS - vu[ch]) - 2.0 * VU_ZETA * VU_WN * velocity[ch];
-                    velocity[ch] += accel * self.vu_step;
-                    vu[ch] = (vu[ch] + velocity[ch] * self.vu_step).max(1e-9);
+            let m = &self.vu_map;
+            let next = [0, 1].map(|ch| m[0][0] * vu[ch] + m[0][1] * velocity[ch] + m[0][2] * a[ch]);
+            // Well above the floor the sample's substeps are one linear step (four per sample at 48 kHz
+            // were the meter's main cost). Near the floor they run one by one, as the floor acts on each.
+            if vu[0].min(vu[1]).min(next[0]).min(next[1]) > VU_LINEAR_ABOVE {
+                velocity = [0, 1].map(|ch| m[1][0] * vu[ch] + m[1][1] * velocity[ch] + m[1][2] * a[ch]);
+                vu = next;
+            } else {
+                // Substeps keep the integration at 192 kHz or more, where the overswing is verified.
+                for _ in 0..self.vu_substeps {
+                    for ch in 0..2 {
+                        let accel = VU_WN * VU_WN * (a[ch] * SINE_TO_RMS - vu[ch]) - 2.0 * VU_ZETA * VU_WN * velocity[ch];
+                        velocity[ch] += accel * self.vu_step;
+                        vu[ch] = (vu[ch] + velocity[ch] * self.vu_step).max(1e-9);
+                    }
                 }
             }
         }
@@ -325,5 +351,31 @@ mod tests {
         assert!((steady(VU, Z, 1000.0, half) + 6.02).abs() < 0.2, "VU calibrated to the sine peak");
         assert!((steady(RMS, A, 1000.0, half) + 9.03).abs() < 0.1, "A weighting is 0 dB at 1 kHz");
         assert!(steady(RMS, A, 100.0, half) < -27.0, "A weighting is about -19 dB at 100 Hz");
+    }
+
+    /// The one-step VU movement reads as the substep loop does: a burst, its release to the floor
+    /// and a mono block, at three rates.
+    #[test]
+    fn the_one_step_vu_reads_as_the_substeps() {
+        for rate in [44100.0, 48000.0, 192000.0] {
+            let (mut fast, mut slow) = (Meter::default(), Meter::default());
+            fast.prepare(rate);
+            slow.prepare(rate);
+            slow.vu_map[0] = [-1e300, 0.0, 0.0]; // predicts a position below the floor: always the substeps
+            let mut worst = 0.0f32;
+            for b in 0..(rate as usize * 12 / 480) {
+                let t = b as f64 * 480.0 / rate;
+                let amp = if t < 2.0 { 0.5 } else if t < 9.0 { 0.0 } else { 1e-4 };
+                let mut l: Vec<f32> = (0..480).map(|i| (amp * (0.13 * (b * 480 + i) as f64).sin()) as f32).collect();
+                let mut r: Vec<f32> = l.iter().map(|x| -0.3 * x).collect();
+                fast.push(&[&mut l[..], &mut r[..]], 480);
+                slow.push(&[&mut l[..], &mut r[..]], 480);
+                for ch in 0..2 {
+                    worst = worst.max((fast.level_db(ch) - slow.level_db(ch)).abs());
+                }
+            }
+            assert!(worst < 1e-4, "{rate}: {worst} dB");
+            assert!(fast.level_db(0) > -90.0 && fast.level_db(0) < -70.0);
+        }
     }
 }
