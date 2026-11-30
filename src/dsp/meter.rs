@@ -235,37 +235,61 @@ impl Meter {
     /// Up to two channels of one block; a missing channel reads as silence.
     pub fn push(&mut self, io: &[&mut [f32]], frames: usize) {
         let mode = self.mode.unwrap_or(VU);
-        for ch in 0..2 {
-            let s = &mut self.channels[ch];
-            let data = io.get(ch).map(|d| &d[..frames]);
-            for i in 0..frames {
-                let x = data.map_or(0.0, |d| d[i] as f64);
-                let x = if x.is_finite() { x } else { 0.0 };
-                let a = x.abs();
-                match mode {
-                    PEAK => s.peak = a.max(s.peak * self.peak_c),
-                    m if is_rms(m) => {
-                        let y = s.filter.tick(x);
-                        s.power = self.rms_c * s.power + (1.0 - self.rms_c) * y * y;
-                    }
-                    VU => {
-                        // Substeps keep the integration at 192 kHz or more, where the overswing is verified.
-                        for _ in 0..self.vu_substeps {
-                            let accel = VU_WN * VU_WN * (a * SINE_TO_RMS - s.vu) - 2.0 * VU_ZETA * VU_WN * s.vu_velocity;
-                            s.vu_velocity += accel * self.vu_step;
-                            s.vu = (s.vu + s.vu_velocity * self.vu_step).max(1e-9);
+        if mode == VU {
+            self.push_vu(io, frames);
+        } else {
+            for ch in 0..2 {
+                let s = &mut self.channels[ch];
+                let data = io.get(ch).map(|d| &d[..frames]);
+                for i in 0..frames {
+                    let x = data.map_or(0.0, |d| d[i] as f64);
+                    let x = if x.is_finite() { x } else { 0.0 };
+                    let a = x.abs();
+                    match mode {
+                        PEAK => s.peak = a.max(s.peak * self.peak_c),
+                        m if is_rms(m) => {
+                            let y = s.filter.tick(x);
+                            s.power = self.rms_c * s.power + (1.0 - self.rms_c) * y * y;
                         }
+                        _ => s.ppm = if a > s.ppm { self.attack_c * s.ppm + (1.0 - self.attack_c) * a } else { s.ppm * self.release_c },
                     }
-                    _ => s.ppm = if a > s.ppm { self.attack_c * s.ppm + (1.0 - self.attack_c) * a } else { s.ppm * self.release_c },
                 }
             }
+        }
+        for (s, level) in self.channels.iter().zip(&mut self.level) {
             let amplitude = match mode {
                 PEAK => s.peak,
                 m if is_rms(m) => s.power.max(0.0).sqrt() * if self.aes || m != RMS { SQRT_2 } else { 1.0 },
                 VU => s.vu * SQRT_2,
                 _ => s.ppm,
             };
-            self.level[ch] = db(amplitude);
+            *level = db(amplitude);
+        }
+    }
+
+    /// The VU movement of both channels side by side: each is a chain of dependent steps (four per
+    /// sample at 48 kHz), so two at once take the time of one. The arithmetic per channel is unchanged.
+    fn push_vu(&mut self, io: &[&mut [f32]], frames: usize) {
+        let data = [0, 1].map(|ch| io.get(ch).map(|d| &d[..frames]));
+        let mut vu = self.channels.each_ref().map(|c| c.vu);
+        let mut velocity = self.channels.each_ref().map(|c| c.vu_velocity);
+        for i in 0..frames {
+            let a = data.map(|d| {
+                let x = d.map_or(0.0, |d| d[i] as f64);
+                if x.is_finite() { x.abs() } else { 0.0 }
+            });
+            // Substeps keep the integration at 192 kHz or more, where the overswing is verified.
+            for _ in 0..self.vu_substeps {
+                for ch in 0..2 {
+                    let accel = VU_WN * VU_WN * (a[ch] * SINE_TO_RMS - vu[ch]) - 2.0 * VU_ZETA * VU_WN * velocity[ch];
+                    velocity[ch] += accel * self.vu_step;
+                    vu[ch] = (vu[ch] + velocity[ch] * self.vu_step).max(1e-9);
+                }
+            }
+        }
+        for ch in 0..2 {
+            self.channels[ch].vu = vu[ch];
+            self.channels[ch].vu_velocity = velocity[ch];
         }
     }
 

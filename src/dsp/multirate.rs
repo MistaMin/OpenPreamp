@@ -32,9 +32,20 @@ impl History {
         self.buf[self.pos + self.k] = x;
     }
     #[inline]
-    fn dot(&self, taps: &[f64]) -> f64 {
-        self.buf[self.pos..self.pos + self.k].iter().zip(taps).map(|(a, b)| a * b).sum()
+    fn window(&self) -> &[f64] {
+        &self.buf[self.pos..self.pos + self.k]
     }
+    #[inline]
+    fn dot(&self, taps: &[f64]) -> f64 {
+        self.window().iter().zip(taps).map(|(a, b)| a * b).sum()
+    }
+}
+
+/// Two dot products in one pass. Each sum is a chain of dependent additions, so two side by side
+/// take the time of one; each is added up in the same order as `History::dot` (from -0.0, as `sum`).
+#[inline]
+fn dot_pair(a: &[f64], taps_a: &[f64], b: &[f64], taps_b: &[f64]) -> (f64, f64) {
+    a.iter().zip(taps_a).zip(b.iter().zip(taps_b)).fold((-0.0, -0.0), |(s, t), ((a, ta), (b, tb))| (s + a * ta, t + b * tb))
 }
 
 /// One polyphase branch: a dot product, or a single tap. A half-band design leaves one branch
@@ -96,8 +107,12 @@ impl Stage {
     fn upsample(&mut self, input: &[f32], output: &mut [f32]) {
         for (i, &x) in input.iter().enumerate() {
             self.up.push(x as f64);
-            output[2 * i] = (2.0 * self.even.apply(&self.up)) as f32;
-            output[2 * i + 1] = (2.0 * self.odd.apply(&self.up)) as f32;
+            let (e, o) = match (&self.even, &self.odd) {
+                (Phase::Taps(even), Phase::Taps(odd)) => dot_pair(self.up.window(), even, self.up.window(), odd),
+                (even, odd) => (even.apply(&self.up), odd.apply(&self.up)),
+            };
+            output[2 * i] = (2.0 * e) as f32;
+            output[2 * i + 1] = (2.0 * o) as f32;
         }
     }
 
@@ -105,8 +120,10 @@ impl Stage {
         for (i, y) in output.iter_mut().enumerate() {
             // y[n] = sum h[k] x[2n - k]: even taps on even samples, odd taps on the sample before
             self.down_even.push(input[2 * i] as f64);
-            let e = self.even.apply(&self.down_even);
-            let o = self.odd.apply(&self.down_odd);
+            let (e, o) = match (&self.even, &self.odd) {
+                (Phase::Taps(even), Phase::Taps(odd)) => dot_pair(self.down_even.window(), even, self.down_odd.window(), odd),
+                (even, odd) => (even.apply(&self.down_even), odd.apply(&self.down_odd)),
+            };
             self.down_odd.push(input[2 * i + 1] as f64);
             *y = (e + o) as f32;
         }
@@ -283,6 +300,19 @@ mod tests {
 
     fn run(m: &mut Multirate, io: &mut [Vec<f32>; 2], core: impl FnOnce(&mut [&mut [f32]])) {
         m.process(&mut io.iter_mut().map(Vec::as_mut_slice).collect::<Vec<_>>(), 512, core);
+    }
+
+    #[test]
+    fn a_pair_of_dot_products_matches_two_single_ones_bit_for_bit() {
+        let (mut a, mut b) = (History::new(31), History::new(31));
+        let taps = |seed: f64| (0..31).map(|i| (seed * (i + 1) as f64).sin() * 1e3f64.powf((i as f64 * seed).cos())).collect::<Vec<f64>>();
+        let (ta, tb) = (taps(0.37), taps(1.91));
+        for i in 0..200 {
+            a.push((i as f64 * 0.73).sin());
+            b.push((i as f64 * 0.11).cos() * 1e-3);
+            let (x, y) = dot_pair(a.window(), &ta, b.window(), &tb);
+            assert_eq!((x.to_bits(), y.to_bits()), (a.dot(&ta).to_bits(), b.dot(&tb).to_bits()));
+        }
     }
 
     #[test]

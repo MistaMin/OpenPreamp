@@ -106,9 +106,65 @@ struct Bjt {
 }
 #[derive(Clone, Copy)]
 struct LinEntry {
+    var: usize,
+    val: f64,
+}
+#[derive(Clone, Copy)]
+struct FixEntry {
     row: usize,
     var: usize,
     val: f64,
+}
+
+/// The lists `build_symbolic` froze.
+struct Frozen<'a> {
+    rp: &'a [usize],
+    nz_idx: &'a [usize],
+    nz_start: &'a [usize],
+    nz_end: &'a [usize],
+    elim_rows: &'a [usize],
+    elim_start: &'a [usize],
+}
+
+/// Solves jac * sol = -f along the frozen pivot order. A free function on slices: as fields of
+/// `Solver` every store into `jac` made the compiler reload the index lists.
+fn solve_frozen(n: usize, jac: &mut [f64], rhs: &mut [f64], sol: &mut [f64], f: &[f64], z: &Frozen) -> bool {
+    for (r, f) in rhs.iter_mut().zip(f) {
+        *r = -f;
+    }
+    for c in 0..n {
+        let prow = z.rp[c];
+        let pr = prow * n;
+        let nz = &z.nz_idx[z.nz_start[c]..z.nz_end[c]];
+        let pivot = jac[pr + c];
+        let mut mx = pivot.abs();
+        for &k in nz {
+            mx = mx.max(jac[pr + k].abs());
+        }
+        if !(pivot.abs() > 1e-9 * mx) || !(mx > 1e-290) {
+            return false;
+        }
+        let inv = 1.0 / pivot;
+        let bp = rhs[prow];
+        for &rrow in &z.elim_rows[z.elim_start[c]..z.elim_start[c + 1]] {
+            let row = rrow * n;
+            let m = jac[row + c] * inv;
+            for &k in nz {
+                jac[row + k] -= m * jac[pr + k];
+            }
+            rhs[rrow] -= m * bp;
+        }
+    }
+    for ii in (0..n).rev() {
+        let prow = z.rp[ii];
+        let pr = prow * n;
+        let mut sum = rhs[prow];
+        for &k in &z.nz_idx[z.nz_start[ii]..z.nz_end[ii]] {
+            sum -= jac[pr + k] * sol[k];
+        }
+        sol[ii] = sum / jac[pr + ii];
+    }
+    true
 }
 
 const VT: f64 = 0.02585;
@@ -129,7 +185,7 @@ pub struct Solver {
     leaks: Vec<Leak>,
     bufs: Vec<Buf>,
     lin_entries: Vec<LinEntry>,
-    fix_entries: Vec<LinEntry>,
+    fix_entries: Vec<FixEntry>,
     inv_pos: Vec<usize>,
     x_save: Vec<f64>,
     node_prev: Vec<f64>,
@@ -152,6 +208,11 @@ pub struct Solver {
     s_nz_start: Vec<usize>,
     s_nz_end: Vec<usize>,
     s_elim_start: Vec<usize>,
+    /// Flat positions of `jac` the frozen elimination reads or writes, and how many of them.
+    live: Vec<usize>,
+    live_n: usize,
+    /// End of each row's run in `lin_entries` (they are stored row by row).
+    lin_row_end: Vec<usize>,
     pattern: Vec<bool>,
     /// Scratch copy of `pattern` for `build_symbolic` (sized once, so a rebuild does not allocate).
     pattern_scratch: Vec<bool>,
@@ -726,11 +787,25 @@ impl Solver {
     }
 
     /// Transient assembly: constant linear part copied in, only the nonlinear devices stamped.
-    fn assemble_fast(&mut self) {
-        self.jac.copy_from_slice(&self.jac_lin);
-        self.f.copy_from_slice(&self.bconst);
-        for e in &self.lin_entries {
-            self.f[e.row] += e.val * self.x[e.var];
+    /// `frozen`: only the positions the frozen elimination touches are refreshed (a fifth of the
+    /// matrix or less); the rest may be stale, so the pivoting solve needs a full assembly.
+    fn assemble_fast(&mut self, frozen: bool) {
+        if frozen {
+            for &i in &self.live[..self.live_n] {
+                self.jac[i] = self.jac_lin[i];
+            }
+        } else {
+            self.jac.copy_from_slice(&self.jac_lin);
+        }
+        // Each row summed in a register, in the order the entries were always added.
+        let mut start = 0;
+        for ((f, &b), &end) in self.f.iter_mut().zip(&self.bconst).zip(&self.lin_row_end) {
+            let mut sum = b;
+            for e in &self.lin_entries[start..end] {
+                sum += e.val * self.x[e.var];
+            }
+            *f = sum;
+            start = end;
         }
         for e in &self.fix_entries {
             self.f[e.row] += e.val * self.node_val[e.var];
@@ -759,13 +834,15 @@ impl Solver {
             self.inv_pos[self.col_pos[v]] = v;
         }
         self.lin_entries.clear();
+        self.lin_row_end.clear();
         for r in 0..n {
             for c in 0..n {
                 let val = self.jac_lin[r * n + c];
                 if val != 0.0 {
-                    self.lin_entries.push(LinEntry { row: r, var: self.inv_pos[c], val });
+                    self.lin_entries.push(LinEntry { var: self.inv_pos[c], val });
                 }
             }
+            self.lin_row_end.push(self.lin_entries.len());
         }
         if self.bconst.len() != n {
             self.bconst = vec![0.0; n];
@@ -800,7 +877,7 @@ impl Solver {
             self.stamp_linear();
             for r in 0..n {
                 if self.f[r] != 0.0 {
-                    self.fix_entries.push(LinEntry { row: r, var: k, val: self.f[r] });
+                    self.fix_entries.push(FixEntry { row: r, var: k, val: self.f[r] });
                 }
             }
         }
@@ -899,45 +976,12 @@ impl Solver {
     /// Fast path: pivot sequence and fill pattern frozen by `build_symbolic`. Returns false when a
     /// pivot has become unacceptably small.
     fn solve_static(&mut self) -> bool {
-        let n = self.n;
-        for i in 0..n {
-            self.rhs[i] = -self.f[i];
+        let frozen = Frozen { rp: &self.rp_s, nz_idx: &self.s_nz_idx, nz_start: &self.s_nz_start, nz_end: &self.s_nz_end, elim_rows: &self.s_elim_rows, elim_start: &self.s_elim_start };
+        if !solve_frozen(self.n, &mut self.jac, &mut self.rhs, &mut self.sol, &self.f, &frozen) {
+            return false;
         }
-        for c in 0..n {
-            let prow = self.rp_s[c];
-            let pr = prow * n;
-            let mut mx = self.jac[pr + c].abs();
-            for q in self.s_nz_start[c]..self.s_nz_end[c] {
-                mx = mx.max(self.jac[pr + self.s_nz_idx[q]].abs());
-            }
-            if !(self.jac[pr + c].abs() > 1e-9 * mx) || !(mx > 1e-290) {
-                return false;
-            }
-            let inv = 1.0 / self.jac[pr + c];
-            let bp = self.rhs[prow];
-            for e in self.s_elim_start[c]..self.s_elim_start[c + 1] {
-                let rrow = self.s_elim_rows[e];
-                let row = rrow * n;
-                let m = self.jac[row + c] * inv;
-                for q in self.s_nz_start[c]..self.s_nz_end[c] {
-                    let k = self.s_nz_idx[q];
-                    self.jac[row + k] -= m * self.jac[pr + k];
-                }
-                self.rhs[rrow] -= m * bp;
-            }
-        }
-        for ii in (0..n).rev() {
-            let prow = self.rp_s[ii];
-            let pr = prow * n;
-            let mut sum = self.rhs[prow];
-            for q in self.s_nz_start[ii]..self.s_nz_end[ii] {
-                let k = self.s_nz_idx[q];
-                sum -= self.jac[pr + k] * self.sol[k];
-            }
-            self.sol[ii] = sum / self.jac[pr + ii];
-        }
-        for v in 0..n {
-            self.dx[v] = self.sol[self.col_pos[v]];
+        for (dx, &pos) in self.dx.iter_mut().zip(&self.col_pos) {
+            *dx = self.sol[pos];
         }
         true
     }
@@ -947,16 +991,16 @@ impl Solver {
             if self.solve_static() {
                 return true;
             }
-            self.assemble_current();
+            self.assemble_current(false);
         }
         self.solve_dynamic()
     }
 
-    fn assemble_current(&mut self) {
+    fn assemble_current(&mut self, frozen: bool) {
         if self.dc || !self.fast_ok {
             self.assemble();
         } else {
-            self.assemble_fast();
+            self.assemble_fast(frozen);
         }
     }
 
@@ -966,7 +1010,7 @@ impl Solver {
         let n = self.n;
         self.static_ok = false;
         self.dc = false;
-        self.assemble_fast();
+        self.assemble_fast(false);
         if !self.solve_dynamic() {
             return;
         }
@@ -1012,6 +1056,16 @@ impl Solver {
             }
         }
         self.s_elim_start[n] = el;
+        for c in 0..n {
+            pt[self.rp_s[c] * n + c] = true;
+        }
+        self.live.clear();
+        self.live.resize(n * n, 0);
+        self.live_n = 0;
+        for (i, _) in pt.iter().enumerate().filter(|(_, &on)| on) {
+            self.live[self.live_n] = i;
+            self.live_n += 1;
+        }
         self.pattern_scratch = pt;
         self.static_ok = true;
     }
@@ -1161,7 +1215,7 @@ impl Solver {
 
     fn newton(&mut self, max_it: usize, tol: f64, step_lim: f64) -> bool {
         for _ in 0..max_it {
-            self.assemble_current();
+            self.assemble_current(self.static_ok);
             if !self.solve_linear() {
                 return false;
             }
@@ -1183,5 +1237,53 @@ impl Solver {
             }
         }
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A diode between two RC ladders: sparse enough that most of the matrix is not `live`.
+    fn ladder() -> (Solver, usize, usize) {
+        let mut s = Solver::new();
+        let vin = s.add_fixed_node(0.0);
+        let nodes: Vec<usize> = (0..6).map(|_| s.add_node()).collect();
+        s.add_r(vin, nodes[0], 1000.0, false);
+        for (i, w) in nodes.windows(2).enumerate() {
+            if i == 2 {
+                s.add_diode(w[0], w[1], 1e-14, 1.0);
+            } else {
+                s.add_r(w[0], w[1], 2200.0, false);
+            }
+        }
+        for &n in &nodes {
+            s.add_c(n, 0, 1e-8);
+            s.add_r(n, 0, 100_000.0, false);
+        }
+        assert!(s.prepare(48000.0));
+        (s, vin, nodes[5])
+    }
+
+    /// The frozen path refreshes only the `live` positions of the matrix before each solve, so it
+    /// must read no other: poisoning the rest changes nothing, bit for bit.
+    #[test]
+    fn frozen_solve_reads_only_the_live_positions() {
+        let ((mut clean, vin, out), (mut poisoned, ..)) = (ladder(), ladder());
+        assert!(clean.static_ok && clean.live_n < clean.n * clean.n / 2);
+        for i in 0..2000 {
+            let v = 3.0 * (i as f64 * 0.05).sin();
+            clean.set_fixed(vin, v);
+            poisoned.set_fixed(vin, v);
+            for p in 0..poisoned.jac.len() {
+                if !poisoned.live[..poisoned.live_n].contains(&p) {
+                    poisoned.jac[p] = f64::NAN;
+                }
+            }
+            clean.step();
+            poisoned.step();
+            assert_eq!(clean.voltage(out).to_bits(), poisoned.voltage(out).to_bits(), "sample {i}");
+        }
+        assert!(clean.voltage(out).is_finite());
     }
 }
