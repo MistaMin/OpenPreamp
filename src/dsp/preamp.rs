@@ -103,6 +103,7 @@ impl Preamp {
         [self.n_ok, self.b_ok, self.f_ok, self.a_ok] = n.ok;
         adaa::rail_table();
         n_loops();
+        leg_table();
     }
 
     pub fn set_type(&mut self, t: PreampType) {
@@ -231,17 +232,18 @@ impl Preamp {
     /// Brit static model: balanced degenerated-transistor input stage + op-amp stages, at 0 dB
     /// drive (the whole open-loop gain in the first stage, unity in the second).
     fn process_brit(&mut self, data: &mut [f32], ch: usize, circuit: bool) {
-        const OPEN_GAIN: f64 = 20.0;
+        const OPEN_GAIN: f64 = BRIT_KAPPA + 1.0;
         const SWING: f64 = 1.0;
         const V_SCALE: f64 = OPEN_GAIN / SWING;
         const LEG_MISMATCH: f64 = 0.0015;
         const RAIL_CLIP: f64 = 1.2;
-        let kappa = OPEN_GAIN - 1.0;
+        let kappa = BRIT_KAPPA;
+        let legs = leg_table();
         let mode = self.adaa_mode();
         for x in data.iter_mut() {
             let v = *x as f64 * V_SCALE;
-            let leg_a = solve_leg(v, kappa);
-            let leg_b = solve_leg(-v, kappa);
+            let leg_a = legs.leg(v);
+            let leg_b = legs.leg(-v);
             let st = &mut self.b_adaa[ch];
             let mut o1 = st[0].step(
                 v,
@@ -469,6 +471,49 @@ fn asym_limit(v: f64, pos: f64, neg: f64) -> f64 {
     rail_limit(v, if v >= 0.0 { pos } else { neg })
 }
 
+/// Brit's input legs (kappa 19) as a table: `solve_leg` costs seven `exp` and the model needs two
+/// legs a sample. Cubic Hermite on a uniform grid (the slope is known exactly: I / (1 + kappa I)),
+/// within 1e-10 of the solve; the solve itself beyond the grid (inputs above +6 dBFS).
+struct LegTable {
+    value: Box<[f64]>,
+    slope: Box<[f64]>,
+}
+
+const BRIT_KAPPA: f64 = 19.0;
+const LEG_MAX: f64 = 40.0;
+const LEG_PER_VOLT: f64 = 128.0;
+
+impl LegTable {
+    fn new() -> Self {
+        let n = (2.0 * LEG_MAX * LEG_PER_VOLT) as usize + 1;
+        let value: Box<[f64]> = (0..n).map(|i| solve_leg(i as f64 / LEG_PER_VOLT - LEG_MAX, BRIT_KAPPA)).collect();
+        let slope = value.iter().map(|i| i / (1.0 + BRIT_KAPPA * i) / LEG_PER_VOLT).collect();
+        Self { value, slope }
+    }
+
+    #[inline]
+    fn leg(&self, v: f64) -> f64 {
+        let u = (v + LEG_MAX) * LEG_PER_VOLT;
+        // Negated so NaN takes the solve too.
+        if !(u >= 0.0 && u < (self.value.len() - 1) as f64) {
+            return solve_leg(v, BRIT_KAPPA);
+        }
+        let i = u as usize;
+        let s = u - i as f64;
+        let (s2, s3) = (s * s, s * s * s);
+        match (self.value.get(i..i + 2), self.slope.get(i..i + 2)) {
+            (Some(y), Some(d)) => (2.0 * s3 - 3.0 * s2 + 1.0) * y[0] + (s3 - 2.0 * s2 + s) * d[0] + (3.0 * s2 - 2.0 * s3) * y[1] + (s3 - s2) * d[1],
+            _ => solve_leg(v, BRIT_KAPPA),
+        }
+    }
+}
+
+/// Built once per process; `prepare` builds it so the audio thread never does.
+fn leg_table() -> &'static LegTable {
+    static TABLE: std::sync::OnceLock<LegTable> = std::sync::OnceLock::new();
+    TABLE.get_or_init(LegTable::new)
+}
+
 /// One transistor leg: solves w + kappa (e^w - 1) = v and returns e^w (relative collector current).
 #[inline]
 fn solve_leg(v: f64, kappa: f64) -> f64 {
@@ -490,4 +535,21 @@ fn rail_limit(v: f64, rail: f64) -> f64 {
     let t2 = t * t;
     let t4 = t2 * t2;
     v / (1.0 + t4 * t4).powf(0.125)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_leg_table_follows_the_solve() {
+        let t = leg_table();
+        let mut worst = 0.0f64;
+        for i in 0..=2_000_000 {
+            let v = -45.0 + 90.0 * i as f64 / 2_000_000.0;
+            worst = worst.max((t.leg(v) - solve_leg(v, BRIT_KAPPA)).abs());
+        }
+        assert!(worst < 1e-10, "{worst:e}");
+        assert_eq!(t.leg(f64::NAN).is_nan(), solve_leg(f64::NAN, BRIT_KAPPA).is_nan());
+    }
 }

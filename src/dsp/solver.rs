@@ -991,7 +991,14 @@ impl Solver {
             if self.solve_static() {
                 return true;
             }
+            // The frozen pivot order no longer suits this operating point (a junction or a core
+            // changed regime): solve with pivoting and freeze the order it finds here.
             self.assemble_current(false);
+            let ok = self.solve_dynamic();
+            if ok {
+                self.freeze();
+            }
+            return ok;
         }
         self.solve_dynamic()
     }
@@ -1007,13 +1014,18 @@ impl Solver {
     /// Freeze the pivot order from one factorisation at the operating point and derive the
     /// elimination lists (including fill-in).
     fn build_symbolic(&mut self) {
-        let n = self.n;
         self.static_ok = false;
         self.dc = false;
         self.assemble_fast(false);
-        if !self.solve_dynamic() {
-            return;
+        if self.solve_dynamic() {
+            self.freeze();
         }
+    }
+
+    /// Freezes the pivot order of the pivoting solve that just ran.
+    fn freeze(&mut self) {
+        let n = self.n;
+        self.static_ok = false;
         // Every buffer is reused, so a rebuild on the audio thread (a rate change) does not allocate.
         // The fill-in lists are n * n long (a clone keeps their length, not their capacity) and are
         // filled through cursors.
