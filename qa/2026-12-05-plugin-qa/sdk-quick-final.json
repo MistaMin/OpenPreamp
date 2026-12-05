@@ -1,0 +1,35 @@
+{
+  "tier": "quick",
+  "commit": null,
+  "results": [
+    {
+      "id": "T-LINT",
+      "command": "{python} {plugin}/scripts/rt_lint.py .",
+      "rules": [
+        "RT-1",
+        "RT-2",
+        "RT-3",
+        "RT-4"
+      ],
+      "kit": [],
+      "broken": [],
+      "excerpt": [],
+      "log": "/Volumes/Developer/OpenGrid/OpenPreamp/target/openplugin-dev/logs/tree-T-LINT.log",
+      "seconds": 1.5,
+      "status": "pass"
+    },
+    {
+      "id": "T-CONF-QUICK",
+      "command": "cargo test --test conformance",
+      "rules": [
+        "TS-1"
+      ],
+      "kit": [],
+      "broken": [],
+      "excerpt": [],
+      "log": "/Volumes/Developer/OpenGrid/OpenPreamp/target/openplugin-dev/logs/tree-T-CONF-QUICK.log",
+      "seconds": 75.7,
+      "status": "pass"
+    }
+  ]
+}

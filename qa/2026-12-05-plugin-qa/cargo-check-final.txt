@@ -1,0 +1,2 @@
+    Checking openpreamp v1.4.0 (/Volumes/Developer/OpenGrid/OpenPreamp)
+    Finished `dev` profile [optimized + debuginfo] target(s) in 2.46s

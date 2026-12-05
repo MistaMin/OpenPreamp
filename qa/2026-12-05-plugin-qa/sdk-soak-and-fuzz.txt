@@ -1,0 +1,11 @@
+    Finished `release` profile [optimized] target(s) in 0.46s
+     Running tests/soak.rs (target/release/deps/soak-444b09a44c511ac8)
+
+running 2 tests
+test fuzz_strict has been running for over 60 seconds
+test soak_many_seeds has been running for over 60 seconds
+test fuzz_strict ... ok
+test soak_many_seeds ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7317.70s
+

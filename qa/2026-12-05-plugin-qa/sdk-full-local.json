@@ -1,0 +1,58 @@
+{
+  "tier": "full",
+  "commit": null,
+  "results": [
+    {
+      "id": "T-LINT",
+      "command": "{python} {plugin}/scripts/rt_lint.py .",
+      "rules": [
+        "RT-1",
+        "RT-2",
+        "RT-3",
+        "RT-4"
+      ],
+      "kit": [],
+      "broken": [],
+      "excerpt": [],
+      "log": "/Volumes/Developer/OpenGrid/OpenPreamp/target/openplugin-dev/logs/tree-T-LINT.log",
+      "seconds": 3.8,
+      "status": "pass"
+    },
+    {
+      "id": "T-CLIPPY",
+      "command": "cargo clippy --all-targets -- -D warnings",
+      "rules": [
+        "PR-5"
+      ],
+      "kit": [],
+      "broken": [],
+      "excerpt": [],
+      "log": "/Volumes/Developer/OpenGrid/OpenPreamp/target/openplugin-dev/logs/tree-T-CLIPPY.log",
+      "seconds": 6.1,
+      "status": "pass"
+    },
+    {
+      "id": "T-TEST",
+      "command": "cargo test --release",
+      "rules": [
+        "TS-1",
+        "ST-9"
+      ],
+      "kit": [],
+      "broken": [
+        "TS-1",
+        "ST-9"
+      ],
+      "excerpt": [
+        "test editor::tests::vu_and_ppm_numbers_update_slower_than_the_needle ... ok",
+        "test editor::tests::a_damaged_frame_equals_a_full_frame ... FAILED",
+        "thread 'editor::tests::a_damaged_frame_equals_a_full_frame' (8848173) panicked at src/editor/tests.rs:460:13:",
+        "test result: FAILED. 39 passed; 1 failed; 3 ignored; 0 measured; 0 filtered out; finished in 9.29s",
+        "error: test failed, to rerun pass `--lib`"
+      ],
+      "log": "/Volumes/Developer/OpenGrid/OpenPreamp/target/openplugin-dev/logs/tree-T-TEST.log",
+      "seconds": 104.4,
+      "status": "fail"
+    }
+  ]
+}
