@@ -6,7 +6,7 @@ fn main() {
         eprintln!("usage: lv2_ttl <folder> <library stem>");
         std::process::exit(2);
     };
-    if let Err(e) = openplugin::targets::lv2::write_bundle(&openpreamp::OpenPreamp::default(), std::path::Path::new(dir), stem, false) {
+    if let Err(e) = openplugin::targets::lv2::write_bundle_for_editor(&openpreamp::OpenPreamp::default(), std::path::Path::new(dir), stem, Some(openpreamp::editor::make_editor)) {
         eprintln!("{dir}: {e}");
         std::process::exit(1);
     }

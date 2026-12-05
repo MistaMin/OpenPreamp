@@ -22,7 +22,8 @@ const C: usize = 3;
 const D: usize = 4;
 const K: usize = 5;
 
-fn is_rms(mode: usize) -> bool {
+/// The RMS family: plain RMS and the K scales (the modes the weighting applies to).
+pub fn is_rms(mode: usize) -> bool {
     mode == RMS || (K12..=K20).contains(&mode)
 }
 

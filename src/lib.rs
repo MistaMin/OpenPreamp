@@ -7,6 +7,7 @@
 //! The reported latency is always the 4x path's, so it never changes with the settings.
 
 pub mod dsp;
+pub mod editor;
 pub mod params;
 pub mod state;
 
@@ -15,13 +16,13 @@ use dsp::meter::{self, Meter};
 use dsp::multirate::Multirate;
 use dsp::preamp::{Preamp, PreampType};
 use dsp::reduced::{Bank, Kernel};
-use openplugin::core::{AaxIds, AuIds, Vst3Ids};
+use openplugin::core::{AaxIds, AuIds, EditorState, Vst3Ids};
 use openplugin::prelude::*;
 use params::{idx, COUNT, PARAMS, TYPE_A, TYPE_OFF};
 use std::sync::{Arc, Mutex, PoisonError, Weak};
 
 pub static INFO: PluginInfo =
-    PluginInfo::new("com.opengrid.openpreamp", "OpenPreamp", "OpenGrid", "1.4.0", Category::Harmonic, &PARAMS).with_url("https://github.com/MistaMin/OpenPreamp");
+    PluginInfo::new("com.opengrid.openpreamp", "OpenPreamp", "OpenGrid", "1.4.0", Category::Harmonic, &PARAMS).with_url("https://github.com/MistaMin/OpenPreamp").with_editor(true);
 
 static LAYOUTS: [IoConfig; 2] = [IoConfig::STEREO, IoConfig { input: SpeakerLayout::Mono, output: SpeakerLayout::Mono, sidechain: None }];
 
@@ -143,6 +144,8 @@ pub struct OpenPreamp {
     out_gain: [Ramp; 2],
     in_meter: Meter,
     out_meter: Meter,
+    /// What the editor reads: meter peaks and levels, the running factor and rate.
+    shared: Arc<editor::Shared>,
     ms: bool,
     cuts_on: bool,
     mono_on: bool,
@@ -166,12 +169,33 @@ impl Default for OpenPreamp {
             out_gain: Default::default(),
             in_meter: Meter::default(),
             out_meter: Meter::default(),
+            shared: Arc::default(),
             ms: false,
             cuts_on: true,
             mono_on: false,
             bypassed: false,
         }
     }
+}
+
+/// The detector mode (`dsp::meter`) of a `meterType` choice; Legacy follows `meterMode`.
+pub fn meter_mode_for(meter_type: usize, legacy_mode: usize) -> usize {
+    match meter_type {
+        0 => legacy_mode,
+        1 => meter::VU,
+        2 => meter::RMS,
+        10 => meter::PEAK,
+        t => t,
+    }
+}
+
+/// The sample peak of up to two channels (a missing channel is silent).
+fn peaks(io: &[&mut [f32]], frames: usize) -> [f32; 2] {
+    let mut peak = [0.0f32; 2];
+    for (p, data) in peak.iter_mut().zip(io) {
+        *p = data.iter().take(frames).fold(0.0, |m, x| m.max(x.abs()));
+    }
+    peak
 }
 
 fn db_to_gain(db: f32) -> f32 {
@@ -207,13 +231,7 @@ impl OpenPreamp {
 
     /// 1.3.0's meter mode: Legacy follows Peak/RMS; the rest map onto the detector list.
     fn meter_mode(&self) -> usize {
-        match self.choice(idx::METER_TYPE) {
-            0 => self.choice(idx::METER_MODE),
-            1 => meter::VU,
-            2 => meter::RMS,
-            10 => meter::PEAK,
-            t => t,
-        }
+        meter_mode_for(self.choice(idx::METER_TYPE), self.choice(idx::METER_MODE))
     }
 
     /// Applies the parameters to the engine, once per block (no allocation; a model or rate change
@@ -229,6 +247,7 @@ impl OpenPreamp {
         let antialias = active && (!circuit || reduced);
         let stereo = self.channels == 2;
         if let Some(pr) = self.prepared.as_mut() {
+            self.shared.set_engine(factor, pr.rate, self.channels);
             pr.multirate.set(factor);
             pr.padding.delay = pr.fixed_latency.saturating_sub(pr.multirate.latency_for(factor));
             let model = if t == TYPE_A { 3 } else { t.min(2) };
@@ -291,6 +310,7 @@ impl OpenPreamp {
             }
         }
         self.in_meter.push(&io[..channels], frames);
+        self.shared.note(editor::INPUT, peaks(io, frames), [self.in_meter.level_db(0), self.in_meter.level_db(1)]);
         for i in 0..frames {
             // In L/R the mono maker encodes and decodes around its Side filter; in M/S the Side is
             // already there. All of it precedes oversampling.
@@ -338,6 +358,7 @@ impl OpenPreamp {
         }
         // M/S meters observe their own encoded streams; the host always receives L/R.
         self.out_meter.push(&io[..channels], frames);
+        self.shared.note(editor::OUTPUT, peaks(io, frames), [self.out_meter.level_db(0), self.out_meter.level_db(1)]);
         if ms {
             let (m, s) = io.split_at_mut(1);
             for (m, s) in m[0][..frames].iter_mut().zip(&mut s[0][..frames]) {
@@ -476,6 +497,10 @@ impl Plugin for OpenPreamp {
         m
     }
 
+    fn editor_state(&self) -> Option<EditorState> {
+        Some(self.shared.clone())
+    }
+
     fn note_ports(&self) -> NotePorts {
         NotePorts { input: false, output: false }
     }
@@ -512,9 +537,9 @@ impl Plugin for OpenPreamp {
     }
 }
 
-openplugin::targets::export_clap!(OpenPreamp);
-openplugin::targets::export_lv2!(OpenPreamp);
-openplugin::targets::export_shell!(OpenPreamp);
+openplugin::targets::export_clap!(OpenPreamp, editor = editor::make_editor);
+openplugin::targets::export_lv2!(OpenPreamp, editor = editor::make_editor);
+openplugin::targets::export_shell!(OpenPreamp, editor = editor::make_editor);
 
 #[cfg(test)]
 mod tests {
