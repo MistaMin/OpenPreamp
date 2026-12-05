@@ -1,0 +1,72 @@
+Brit Standard 1x       456 ->     118 ns  x3.87
+Brit Standard 2x       885 ->     184 ns  x4.81
+Brit Standard 4x      1470 ->     258 ns  x5.70
+Brit Circuit 1x        173 ->     105 ns  x1.65
+Brit Circuit 2x        332 ->     166 ns  x2.00
+Brit Circuit 4x        354 ->     219 ns  x1.61
+Brit HQ 1x            5973 ->    2835 ns  x2.11
+Brit HQ 2x           11412 ->    5448 ns  x2.09
+Brit HQ 4x           21762 ->   10406 ns  x2.09
+N-Type Standard 1x     299 ->     141 ns  x2.12
+N-Type Standard 2x     572 ->     230 ns  x2.49
+N-Type Standard 4x     852 ->     349 ns  x2.44
+N-Type Circuit 1x      207 ->     151 ns  x1.38
+N-Type Circuit 2x      389 ->     258 ns  x1.51
+N-Type Circuit 4x      491 ->     404 ns  x1.22
+N-Type HQ 1x         11569 ->    5176 ns  x2.24
+N-Type HQ 2x         17226 ->    7667 ns  x2.25
+N-Type HQ 4x         25645 ->   11666 ns  x2.20
+FSF Standard 1x        234 ->     142 ns  x1.65
+FSF Standard 2x        429 ->     223 ns  x1.93
+FSF Standard 4x        545 ->     315 ns  x1.73
+FSF Circuit 1x         209 ->     151 ns  x1.39
+FSF Circuit 2x         399 ->     256 ns  x1.56
+FSF Circuit 4x         502 ->     390 ns  x1.29
+FSF HQ 1x            13124 ->    4202 ns  x3.12
+FSF HQ 2x            20136 ->    6368 ns  x3.16
+FSF HQ 4x            30807 ->   10276 ns  x3.00
+A-Type Standard 1x     169 ->     101 ns  x1.68
+A-Type Standard 2x     308 ->     148 ns  x2.08
+A-Type Standard 4x     312 ->     183 ns  x1.71
+A-Type Circuit 1x      213 ->     145 ns  x1.47
+A-Type Circuit 2x      399 ->     248 ns  x1.61
+A-Type Circuit 4x      499 ->     388 ns  x1.29
+A-Type HQ 1x          3022 ->    1189 ns  x2.54
+A-Type HQ 2x          5672 ->    2230 ns  x2.54
+A-Type HQ 4x         10363 ->    4166 ns  x2.49
+A-Type_Circuit_1x      identical
+A-Type_Circuit_2x      identical
+A-Type_Circuit_4x      identical
+A-Type_HQ_1x           residual   -217.8 dB   peak diff   -174.6 dBFS   samples differing   0.0 %
+A-Type_HQ_2x           identical
+A-Type_HQ_4x           residual   -198.6 dB   peak diff   -156.5 dBFS   samples differing   0.0 %
+A-Type_Standard_1x     identical
+A-Type_Standard_2x     identical
+A-Type_Standard_4x     identical
+Brit_Circuit_1x        identical
+Brit_Circuit_2x        identical
+Brit_Circuit_4x        identical
+Brit_HQ_1x             residual   -183.4 dB   peak diff   -144.5 dBFS   samples differing   0.0 %
+Brit_HQ_2x             residual   -178.8 dB   peak diff   -144.5 dBFS   samples differing   0.1 %
+Brit_HQ_4x             residual   -176.6 dB   peak diff   -138.5 dBFS   samples differing   0.1 %
+Brit_Standard_1x       identical
+Brit_Standard_2x       residual   -200.3 dB   peak diff   -156.5 dBFS   samples differing   0.0 %
+Brit_Standard_4x       residual   -243.8 dB   peak diff   -203.2 dBFS   samples differing   0.1 %
+FSF_Circuit_1x         identical
+FSF_Circuit_2x         identical
+FSF_Circuit_4x         identical
+FSF_HQ_1x              residual    -25.4 dB   peak diff      1.6 dBFS   samples differing  74.3 %
+FSF_HQ_2x              residual   -159.4 dB   peak diff   -138.5 dBFS   samples differing   5.5 %
+FSF_HQ_4x              residual    -50.0 dB   peak diff    -11.0 dBFS   samples differing  62.7 %
+FSF_Standard_1x        identical
+FSF_Standard_2x        identical
+FSF_Standard_4x        residual   -506.3 dB   peak diff   -466.1 dBFS   samples differing   0.0 %
+N-Type_Circuit_1x      identical
+N-Type_Circuit_2x      identical
+N-Type_Circuit_4x      identical
+N-Type_HQ_1x           residual    -47.7 dB   peak diff     -5.9 dBFS   samples differing  64.9 %
+N-Type_HQ_2x           residual   -145.6 dB   peak diff   -132.5 dBFS   samples differing  44.5 %
+N-Type_HQ_4x           residual   -145.6 dB   peak diff   -132.5 dBFS   samples differing  42.6 %
+N-Type_Standard_1x     identical
+N-Type_Standard_2x     identical
+N-Type_Standard_4x     identical
