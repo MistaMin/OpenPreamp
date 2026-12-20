@@ -11,6 +11,7 @@
 //! clicks here, because their keys are as wide as their words.
 
 mod paint;
+mod raster;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -22,7 +23,7 @@ use openplugin::core::{Editor, EditorHost, EditorState, Frame};
 use openplugin::dri::goodlookindri::color::Color;
 use openplugin::dri::goodlookindri::design::{find_faceplate, Faceplate};
 use openplugin::dri::goodlookindri::looks::LookTable;
-use openplugin::dri::{Area, Control, ControlKind, ControlSet, DoubleClick, SceneCanvas};
+use openplugin::dri::{Area, Control, ControlKind, ControlSet, DoubleClick};
 
 use crate::dsp::meter;
 use crate::params::{idx, COUNT, PARAMS, TYPE_OFF};
@@ -626,7 +627,7 @@ pub struct OpenPreampEditor {
     last_model: usize,
     shared: Option<Arc<Shared>>,
     size: (u32, u32),
-    canvas: SceneCanvas,
+    canvas: raster::Canvas,
     damage: DamageTracker,
     skins: Vec<Skin>,
     meters: [MeterView; 2],
@@ -655,7 +656,7 @@ impl OpenPreampEditor {
             last_model: PARAMS[idx::TYPE].default as usize,
             shared: None,
             size: (W as u32, H as u32),
-            canvas: SceneCanvas::new(W, H),
+            canvas: raster::Canvas::new(W, H),
             damage: DamageTracker::new(),
             skins: skins(),
             meters: Default::default(),
@@ -883,12 +884,12 @@ impl Editor for OpenPreampEditor {
         self.collect_damage();
         let Self { canvas, damage, controls, skins, meters, ui, keys_active, size, .. } = self;
         let Some(skin) = skins.get(ui.model).or_else(|| skins.first()) else {
-            return canvas.frame(scale, |_| {});
+            return canvas.render(scale, ui.model as u64, |_| {}, |_| {}, None);
         };
         let view = paint::View { k: size.0 as f32 / W, skin, ui, meters, controls, keys_active: *keys_active };
         let rects = damage.pending().map(merged);
         let pending = rects.as_deref();
-        let frame = canvas.frame_damaged(scale, ui.model as u64, |dl| paint::plates(dl, &view), |dl| paint::live(dl, &view, pending), pending);
+        let frame = canvas.render(scale, ui.model as u64, |dl| paint::plates(dl, &view), |dl| paint::live(dl, &view, pending), pending);
         damage.clear();
         frame
     }
