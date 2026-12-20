@@ -1,0 +1,40 @@
+PASS     loads VST3: OpenPreamp QA26 (OpenGrid), 28 parameters
+PASS     finite output peak -5.9 dBFS
+PASS     not silent rms -15.4 dBFS
+PASS     deterministic render repeat differs by -240.0 dB
+PASS     editor opens 1000x793, 6.4% animates by itself
+  Preamp Type                      audio=ok       visual=ok
+  Preamp Pad                       audio=ok       visual=ok
+  Preamp Gain                      audio=ok       visual=ok
+  Preamp Bypass                    audio=ok       visual=ok
+  Modeled Preamp                   audio=ok       visual=ok
+  Output Gain                      audio=ok       visual=ok
+  Legacy 4x Oversampling           audio=ok       visual=ok
+  VU Source                        audio=excused  visual=ok
+  Right / Side Input Gain          audio=ok       visual=ok
+  Right / Side Output Gain         audio=ok       visual=ok
+  Mid / Side                       audio=ok       visual=ok
+  High Pass                        audio=ok       visual=ok
+  Low Pass                         audio=ok       visual=ok
+  Input Cuts                       audio=ok       visual=ok
+  Link L/R Gains                   audio=DEAD     visual=ok
+  Mono Maker                       audio=ok       visual=ok
+  Mono Maker Frequency             audio=DEAD     visual=ok
+  Meter Mode                       audio=excused  visual=ok
+  Circuit Engine                   audio=ok       visual=ok
+  Preamp Oversampling              audio=ok       visual=ok
+  Input / Output Gain Compensation audio=excused  visual=ok
+  Meter Type                       audio=excused  visual=ok
+  RMS +3                           audio=excused  visual=ok
+  RMS Weighting                    audio=excused  visual=ok
+  Bypass                           audio=ok       visual=excused
+  Bypass                           audio=ok       visual=excused
+  Wet                              audio=ok       visual=excused
+  Delta                            audio=ok       visual=excused
+  Link L/R Gains                   audio=CONDITIONAL (acts in random state 1)
+  Mono Maker Frequency             audio=CONDITIONAL (acts in random state 1)
+PASS     every parameter changes the sound 
+PASS     every parameter is shown in the GUI 
+PASS     state survives save and reopen 
+PASS     editor reopens 5 close/open cycles
+report: /Volumes/Developer/OpenGrid/OpenPreamp/qa/2026-12-05-plugin-qa/reaper/report.md

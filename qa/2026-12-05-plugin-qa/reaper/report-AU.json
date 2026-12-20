@@ -1,0 +1,356 @@
+{
+ "fx": "AU: OpenPreamp QA26",
+ "checks": [
+  {
+   "check": "loads",
+   "status": "PASS",
+   "detail": "AU: OpenPreamp QA26 (OpenGrid), 27 parameters"
+  },
+  {
+   "check": "finite output",
+   "status": "PASS",
+   "detail": "peak -5.9 dBFS"
+  },
+  {
+   "check": "not silent",
+   "status": "PASS",
+   "detail": "rms -15.4 dBFS"
+  },
+  {
+   "check": "deterministic render",
+   "status": "PASS",
+   "detail": "repeat differs by -240.0 dB"
+  },
+  {
+   "check": "editor opens",
+   "status": "PASS",
+   "detail": "1000x793, 6.3% animates by itself"
+  },
+  {
+   "check": "every parameter changes the sound",
+   "status": "PASS",
+   "detail": ""
+  },
+  {
+   "check": "every parameter is shown in the GUI",
+   "status": "PASS",
+   "detail": ""
+  },
+  {
+   "check": "state survives save and reopen",
+   "status": "PASS",
+   "detail": ""
+  },
+  {
+   "check": "editor reopens",
+   "status": "PASS",
+   "detail": "5 close/open cycles"
+  }
+ ],
+ "params": [
+  {
+   "index": 0,
+   "name": "Preamp Type",
+   "ident": "0:771791643",
+   "default": 0.25,
+   "context": "",
+   "audioDiffDb": 0.8,
+   "audio": "ok",
+   "visualChange": 66.054,
+   "visual": "ok"
+  },
+  {
+   "index": 1,
+   "name": "Preamp Pad",
+   "ident": "1:717628562",
+   "default": 0.5,
+   "context": "",
+   "audioDiffDb": -3.2,
+   "audio": "ok",
+   "visualChange": 4.33,
+   "visual": "ok"
+  },
+  {
+   "index": 2,
+   "name": "Preamp Gain",
+   "ident": "2:771381088",
+   "default": 0.3333333433,
+   "context": "",
+   "audioDiffDb": 3.3,
+   "audio": "ok",
+   "visualChange": 4.297,
+   "visual": "ok"
+  },
+  {
+   "index": 3,
+   "name": "Preamp Bypass",
+   "ident": "3:294585481",
+   "default": 0,
+   "context": "",
+   "audioDiffDb": 0.9,
+   "audio": "ok",
+   "visualChange": 8.321,
+   "visual": "ok"
+  },
+  {
+   "index": 4,
+   "name": "Modeled Preamp",
+   "ident": "4:973560936",
+   "default": 1,
+   "context": "",
+   "audioDiffDb": 0.4,
+   "audio": "ok",
+   "visualChange": 4.459,
+   "visual": "ok"
+  },
+  {
+   "index": 5,
+   "name": "Output Gain",
+   "ident": "5:873230368",
+   "default": 0.5,
+   "context": "",
+   "audioDiffDb": -0.6,
+   "audio": "ok",
+   "visualChange": 4.325,
+   "visual": "ok"
+  },
+  {
+   "index": 6,
+   "name": "Legacy 4x Oversampling",
+   "ident": "6:936709708",
+   "default": 0,
+   "context": "Preamp Oversampling=0",
+   "audioDiffDb": 0.3,
+   "audio": "ok",
+   "visualChange": 4.43,
+   "visual": "ok"
+  },
+  {
+   "index": 7,
+   "name": "VU Source",
+   "ident": "7:330200324",
+   "default": 1,
+   "context": "",
+   "audioDiffDb": -240.0,
+   "audio": "excused",
+   "visualChange": 5.18,
+   "visual": "ok"
+  },
+  {
+   "index": 8,
+   "name": "Right / Side Input Gain",
+   "ident": "8:290493682",
+   "default": 0.3333333433,
+   "context": "",
+   "audioDiffDb": 3.3,
+   "audio": "ok",
+   "visualChange": 4.446,
+   "visual": "ok"
+  },
+  {
+   "index": 9,
+   "name": "Right / Side Output Gain",
+   "ident": "9:1300337714",
+   "default": 0.5,
+   "context": "",
+   "audioDiffDb": -0.6,
+   "audio": "ok",
+   "visualChange": 4.485,
+   "visual": "ok"
+  },
+  {
+   "index": 10,
+   "name": "Mid / Side",
+   "ident": "10:1054643135",
+   "default": 0,
+   "context": "",
+   "audioDiffDb": -0.7,
+   "audio": "ok",
+   "visualChange": 3.638,
+   "visual": "ok"
+  },
+  {
+   "index": 11,
+   "name": "High Pass",
+   "ident": "11:462099667",
+   "default": 0,
+   "context": "",
+   "audioDiffDb": -5.7,
+   "audio": "ok",
+   "visualChange": 4.433,
+   "visual": "ok"
+  },
+  {
+   "index": 12,
+   "name": "Low Pass",
+   "ident": "12:356364677",
+   "default": 1,
+   "context": "",
+   "audioDiffDb": -5.9,
+   "audio": "ok",
+   "visualChange": 4.415,
+   "visual": "ok"
+  },
+  {
+   "index": 13,
+   "name": "Input Cuts",
+   "ident": "13:376662928",
+   "default": 1,
+   "context": "",
+   "audioDiffDb": -9.6,
+   "audio": "ok",
+   "visualChange": 5.095,
+   "visual": "ok"
+  },
+  {
+   "index": 14,
+   "name": "Link L/R Gains",
+   "ident": "14:273901469",
+   "default": 0,
+   "context": "random state 1",
+   "audioDiffDb": 5.1,
+   "audio": "CONDITIONAL",
+   "visualChange": 5.795,
+   "visual": "ok"
+  },
+  {
+   "index": 15,
+   "name": "Mono Maker",
+   "ident": "15:330410208",
+   "default": 0,
+   "context": "",
+   "audioDiffDb": -24.1,
+   "audio": "ok",
+   "visualChange": 3.975,
+   "visual": "ok"
+  },
+  {
+   "index": 16,
+   "name": "Mono Maker Frequency",
+   "ident": "16:258258747",
+   "default": 0,
+   "context": "random state 1",
+   "audioDiffDb": 5.1,
+   "audio": "CONDITIONAL",
+   "visualChange": 4.422,
+   "visual": "ok"
+  },
+  {
+   "index": 17,
+   "name": "Meter Mode",
+   "ident": "17:1209101516",
+   "default": 0,
+   "context": "Meter Type=0",
+   "audioDiffDb": -240.0,
+   "audio": "excused",
+   "visualChange": 4.399,
+   "visual": "ok"
+  },
+  {
+   "index": 18,
+   "name": "Circuit Engine",
+   "ident": "18:2109248395",
+   "default": 0,
+   "context": "",
+   "audioDiffDb": -23.9,
+   "audio": "ok",
+   "visualChange": 4.316,
+   "visual": "ok"
+  },
+  {
+   "index": 19,
+   "name": "Preamp Oversampling",
+   "ident": "19:1499042716",
+   "default": 0.6666666667,
+   "context": "",
+   "audioDiffDb": -8.7,
+   "audio": "ok",
+   "visualChange": 4.432,
+   "visual": "ok"
+  },
+  {
+   "index": 20,
+   "name": "Input / Output Gain Compensation",
+   "ident": "20:1652833657",
+   "default": 0,
+   "context": "",
+   "audioDiffDb": -240.0,
+   "audio": "excused",
+   "visualChange": 3.731,
+   "visual": "ok"
+  },
+  {
+   "index": 21,
+   "name": "Meter Type",
+   "ident": "21:1209320035",
+   "default": 0.1,
+   "context": "",
+   "audioDiffDb": -240.0,
+   "audio": "excused",
+   "visualChange": 4.438,
+   "visual": "ok"
+  },
+  {
+   "index": 22,
+   "name": "RMS +3",
+   "ident": "22:962573612",
+   "default": 0,
+   "context": "Meter Type=0.2",
+   "audioDiffDb": -240.0,
+   "audio": "excused",
+   "visualChange": 4.373,
+   "visual": "ok"
+  },
+  {
+   "index": 23,
+   "name": "RMS Weighting",
+   "ident": "23:264765665",
+   "default": 0,
+   "context": "Meter Type=0.2",
+   "audioDiffDb": -240.0,
+   "audio": "excused",
+   "visualChange": 4.362,
+   "visual": "ok"
+  },
+  {
+   "index": 24,
+   "name": "Bypass",
+   "ident": "24:bypass",
+   "default": 0,
+   "context": "",
+   "audioDiffDb": 0.9,
+   "audio": "ok",
+   "visualChange": 4.425,
+   "visual": "excused"
+  },
+  {
+   "index": 25,
+   "name": "Wet",
+   "ident": "25:wet",
+   "default": 1,
+   "context": "",
+   "audioDiffDb": 0.9,
+   "audio": "ok",
+   "visualChange": 4.42,
+   "visual": "excused"
+  },
+  {
+   "index": 26,
+   "name": "Delta",
+   "ident": "26:delta",
+   "default": 0,
+   "context": "",
+   "audioDiffDb": 0.9,
+   "audio": "ok",
+   "visualChange": 4.407,
+   "visual": "excused"
+  }
+ ],
+ "info": {
+  "latency": "0",
+  "name": "AU: OpenPreamp QA26 (OpenGrid)",
+  "fx": 0,
+  "numParams": 27
+ },
+ "failed": []
+}

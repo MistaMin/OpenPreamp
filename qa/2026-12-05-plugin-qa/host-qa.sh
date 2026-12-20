@@ -17,7 +17,7 @@ for pair in 'VST3:OpenPreamp QA26.vst3' 'Components:OpenPreamp QA26.component' '
   ditto "$qa/bundles/$bundle" "$plugins/$folder/$bundle" || exit
  done
 auval -v aufx QA26 OPre > "$qa/validators/auval.txt" 2>&1
-pluginval='/Volumes/Developer/OpenGrid/Blue Channel/build/pluginval/pluginval.app/Contents/MacOS/pluginval'
+pluginval='/Volumes/Developer 2/PressBox/tools/pluginval.app/Contents/MacOS/pluginval'
 for ext in vst3 component; do
   "$pluginval" --strictness-level 10 --validate "$qa/bundles/OpenPreamp QA26.$ext" > "$qa/validators/pluginval-$ext.txt" 2>&1
   printf 'pluginval %s exit %s\n' "$ext" "$?"

@@ -1,0 +1,2 @@
+REAPER  68838 marcosdeida  txt      REG               1,13   6067040           167651331 /Users/marcosdeida/Library/Audio/Plug-Ins/VST3/OpenPreamp QA26.vst3/Contents/MacOS/OpenPreamp QA26
+REAPER  68838 marcosdeida  txt      REG               1,13   5868528           167651350 /Users/marcosdeida/Library/Audio/Plug-Ins/CLAP/OpenPreamp QA26.clap/Contents/MacOS/OpenPreamp QA26
