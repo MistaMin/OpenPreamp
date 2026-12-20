@@ -338,7 +338,7 @@ impl OpenPreamp {
         pr.multirate.process(io, frames, |up| {
             // A stereo pair on an HQ netlist steps its two circuit solvers together.
             if let ([l, r], false) = (&mut *up, reduced) {
-                if preamp.process_hq_pair(l, r) {
+                if preamp.process_pair(l, r) {
                     return;
                 }
             }
