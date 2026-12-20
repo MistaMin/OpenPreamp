@@ -2270,7 +2270,7 @@ mod tests {
                     let mut state = 0x1357_9bdf_2468_ace0u64 ^ ((t as u64) << 8);
                     let mut blocks = Vec::new();
                     for b in 0..9 {
-                        let n = [1usize, 37, 64, 5, 512, 129, 64, 17, 64][b];
+                        let n = [1usize, 37, 64, edge.len(), 512, 129, 64, 17, 64][b];
                         let mut l = Vec::with_capacity(n);
                         let mut r = Vec::with_capacity(n);
                         for i in 0..n {
@@ -2310,6 +2310,66 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn pair_matches_scalar_nonfinite_both_channels_positions_and_unreset_recovery() {
+        let edges = [f32::NAN, f32::INFINITY, f32::NEG_INFINITY];
+        let positions = [0usize, 1, 63, 64, 127, 128];
+        let mut scenarios = 0usize;
+        let mut compared = 0usize;
+        let mut subsequent_compared = 0usize;
+        let mut by_edge_side = [[0usize; 2]; 3];
+        for t in TYPES {
+            for adaa_on in [false, true] {
+                for (edge_idx, &edge) in edges.iter().enumerate() {
+                    for (side, side_count) in by_edge_side[edge_idx].iter_mut().enumerate() {
+                        for &at in &positions {
+                            let mut scalar = preamp_for(t, adaa_on, 48000.0);
+                            let mut pair = preamp_for(t, adaa_on, 48000.0);
+                            for block in 0..4 {
+                                let mut l: Vec<f32> = (0..129).map(|i| (((i + block * 129) as f32) * 0.051).sin() * 0.7).collect();
+                                let mut r: Vec<f32> = (0..129).map(|i| (((i + block * 129) as f32) * 0.073).cos() * 0.6).collect();
+                                if block == 1 {
+                                    if side == 0 {
+                                        l[at] = edge;
+                                        assert!(if edge.is_nan() { l[at].is_nan() } else { l[at] == edge && l[at].is_infinite() });
+                                    } else {
+                                        r[at] = edge;
+                                        assert!(if edge.is_nan() { r[at].is_nan() } else { r[at] == edge && r[at].is_infinite() });
+                                    }
+                                }
+                                let (mut sl, mut sr, mut pl, mut pr) = (l.clone(), r.clone(), l, r);
+                                scalar.process(&mut sl, 0);
+                                scalar.process(&mut sr, 1);
+                                assert!(pair.process_pair(&mut pl, &mut pr));
+                                for (chan, expected, got) in [(0, &sl, &pl), (1, &sr, &pr)] {
+                                    assert_eq!(expected.len(), got.len());
+                                    for (i, (a, b)) in expected.iter().zip(got).enumerate() {
+                                        assert!(
+                                            same_bits_or_nan(*a, *b),
+                                            "{t:?} adaa={adaa_on} edge={edge:?} side={side} at={at} block={block} chan={chan} sample={i}: {a:?} ({:08x}) vs {b:?} ({:08x})",
+                                            a.to_bits(),
+                                            b.to_bits()
+                                        );
+                                        compared += 1;
+                                        if block >= 2 {
+                                            subsequent_compared += 1;
+                                        }
+                                    }
+                                }
+                            }
+                            scenarios += 1;
+                            *side_count += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(scenarios, 4 * 2 * 3 * 2 * 6);
+        assert_eq!(compared, scenarios * 4 * 129 * 2);
+        assert_eq!(subsequent_compared, scenarios * 2 * 129 * 2);
+        assert_eq!(by_edge_side, [[48, 48], [48, 48], [48, 48]]);
     }
 
     #[test]
