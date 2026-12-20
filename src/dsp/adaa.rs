@@ -14,6 +14,14 @@ pub fn log_cosh(x: f64) -> f64 {
     a + (-2.0 * a).exp().ln_1p() - std::f64::consts::LN_2
 }
 
+/// tanh(x) and [`log_cosh`] from one exponential (`log_cosh` bit for bit; tanh within about 1e-16).
+#[inline]
+pub fn tanh_log_cosh(x: f64) -> (f64, f64) {
+    let a = x.abs();
+    let e = (-2.0 * a).exp();
+    ((1.0 - e) / (1.0 + e) * x.signum(), a + e.ln_1p() - std::f64::consts::LN_2)
+}
+
 /// Antiderivative of the core saturator f(v) = v / sqrt(1 + (v/sat)^2).
 #[inline]
 pub fn core_saturate_f(v: f64, sat: f64) -> f64 {

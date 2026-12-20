@@ -1,0 +1,3 @@
+files scanned: 843
+blocked terms: ~/.config/opengrid/blocked-terms.txt
+0 finding(s)

@@ -1,0 +1,390 @@
+error: failed to open file /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.clap/manifest.ttl (No such file or directory)
+lilv_world_load_file(): error: Error loading file <file:///private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp%20QA26.clap/manifest.ttl> (Unknown error)
+lilv_world_load_bundle(): error: Error reading <file:///private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp%20QA26.clap/manifest.ttl>
+error: failed to open file /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.component/manifest.ttl (No such file or directory)
+lilv_world_load_file(): error: Error loading file <file:///private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp%20QA26.component/manifest.ttl> (Unknown error)
+lilv_world_load_bundle(): error: Error reading <file:///private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp%20QA26.component/manifest.ttl>
+error: failed to open file /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.vst3/manifest.ttl (No such file or directory)
+lilv_world_load_file(): error: Error loading file <file:///private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp%20QA26.vst3/manifest.ttl> (Unknown error)
+lilv_world_load_bundle(): error: Error reading <file:///private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp%20QA26.vst3/manifest.ttl>
+error: failed to open file /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.aaxplugin/manifest.ttl (No such file or directory)
+lilv_world_load_file(): error: Error loading file <file:///private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp%20QA26.aaxplugin/manifest.ttl> (Unknown error)
+lilv_world_load_bundle(): error: Error reading <file:///private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp%20QA26.aaxplugin/manifest.ttl>
+https://github.com/MistaMin/OpenPreamp/qa26
+
+	Name:              OpenPreamp QA26
+	Class:             Plugin
+	Author:            OpenGrid
+	Author Homepage:   https://github.com/MistaMin/OpenPreamp
+	Has latency:       yes, reported by port 29
+	Bundle:            file:///private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreampQA26.lv2/
+	Binary:            file:///private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreampQA26.lv2/OpenPreampQA26.dylib
+	UIs:
+		https://github.com/MistaMin/OpenPreamp/qa26#ui
+			Class:  http://lv2plug.in/ns/extensions/ui#CocoaUI
+			Binary: file:///private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreampQA26.lv2/OpenPreampQA26.dylib
+			Bundle: file:///private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreampQA26.lv2/
+	Data URIs:         file:///private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreampQA26.lv2/manifest.ttl
+	                   file:///private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreampQA26.lv2/OpenPreampQA26.ttl
+	Optional Features: http://lv2plug.in/ns/ext/worker#schedule
+	                   http://lv2plug.in/ns/lv2core#hardRTCapable
+	Extension Data:    http://lv2plug.in/ns/ext/state#interface
+	                   http://lv2plug.in/ns/ext/worker#interface
+
+	Port 0:
+		Type:        http://lv2plug.in/ns/lv2core#AudioPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      in_l
+		Name:        Input L
+
+	Port 1:
+		Type:        http://lv2plug.in/ns/lv2core#AudioPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      in_r
+		Name:        Input R
+
+	Port 2:
+		Type:        http://lv2plug.in/ns/lv2core#AudioPort
+		             http://lv2plug.in/ns/lv2core#OutputPort
+		Symbol:      out_l
+		Name:        Output L
+
+	Port 3:
+		Type:        http://lv2plug.in/ns/lv2core#AudioPort
+		             http://lv2plug.in/ns/lv2core#OutputPort
+		Symbol:      out_r
+		Name:        Output R
+
+	Port 4:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Scale Points:
+			4.0 = "A-Type"
+			3.0 = "Off"
+			2.0 = "FSF"
+			1.0 = "N-Type"
+			0.0 = "Brit"
+
+		Symbol:      preampType
+		Name:        Preamp Type
+		Minimum:     0.000000
+		Maximum:     4.000000
+		Default:     1.000000
+		Properties:  http://lv2plug.in/ns/lv2core#enumeration
+		             http://lv2plug.in/ns/lv2core#integer
+
+
+	Port 5:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Scale Points:
+			2.0 = "+10 dB"
+			1.0 = "Unity"
+			0.0 = "-20 dB"
+
+		Symbol:      preampPad
+		Name:        Preamp Pad
+		Minimum:     0.000000
+		Maximum:     2.000000
+		Default:     1.000000
+		Properties:  http://lv2plug.in/ns/lv2core#enumeration
+		             http://lv2plug.in/ns/lv2core#integer
+
+
+	Port 6:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      preampGain
+		Name:        Preamp Gain
+		Minimum:     -12.000000
+		Maximum:     24.000000
+		Default:     0.000000
+
+	Port 7:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      preampBypass
+		Name:        Preamp Bypass
+		Minimum:     0.000000
+		Maximum:     1.000000
+		Default:     0.000000
+		Properties:  http://lv2plug.in/ns/lv2core#toggled
+
+
+	Port 8:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      preampCircuit
+		Name:        Modeled Preamp
+		Minimum:     0.000000
+		Maximum:     1.000000
+		Default:     1.000000
+		Properties:  http://lv2plug.in/ns/lv2core#toggled
+
+
+	Port 9:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      outputGain
+		Name:        Output Gain
+		Minimum:     -24.000000
+		Maximum:     24.000000
+		Default:     0.000000
+
+	Port 10:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      hqMode
+		Name:        Legacy 4x Oversampling
+		Minimum:     0.000000
+		Maximum:     1.000000
+		Default:     0.000000
+		Properties:  http://lv2plug.in/ns/lv2core#toggled
+
+
+	Port 11:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Scale Points:
+			0.0 = "Input"
+			1.0 = "Output"
+
+		Symbol:      meterSource
+		Name:        VU Source
+		Minimum:     0.000000
+		Maximum:     1.000000
+		Default:     1.000000
+		Properties:  http://lv2plug.in/ns/lv2core#enumeration
+		             http://lv2plug.in/ns/lv2core#integer
+
+
+	Port 12:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      preampGainR
+		Name:        Right / Side Input Gain
+		Minimum:     -12.000000
+		Maximum:     24.000000
+		Default:     0.000000
+
+	Port 13:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      outputGainR
+		Name:        Right / Side Output Gain
+		Minimum:     -24.000000
+		Maximum:     24.000000
+		Default:     0.000000
+
+	Port 14:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      midSide
+		Name:        Mid / Side
+		Minimum:     0.000000
+		Maximum:     1.000000
+		Default:     0.000000
+		Properties:  http://lv2plug.in/ns/lv2core#toggled
+
+
+	Port 15:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      highPass
+		Name:        High Pass
+		Minimum:     20.000000
+		Maximum:     20000.000000
+		Default:     20.000000
+
+	Port 16:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      lowPass
+		Name:        Low Pass
+		Minimum:     20.000000
+		Maximum:     20000.000000
+		Default:     20000.000000
+
+	Port 17:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      cutsEnabled
+		Name:        Input Cuts
+		Minimum:     0.000000
+		Maximum:     1.000000
+		Default:     1.000000
+		Properties:  http://lv2plug.in/ns/lv2core#toggled
+
+
+	Port 18:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      channelLink
+		Name:        Link L/R Gains
+		Minimum:     0.000000
+		Maximum:     1.000000
+		Default:     0.000000
+		Properties:  http://lv2plug.in/ns/lv2core#toggled
+
+
+	Port 19:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      monoMakerEnabled
+		Name:        Mono Maker
+		Minimum:     0.000000
+		Maximum:     1.000000
+		Default:     0.000000
+		Properties:  http://lv2plug.in/ns/lv2core#toggled
+
+
+	Port 20:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      monoMakerFrequency
+		Name:        Mono Maker Frequency
+		Minimum:     20.000000
+		Maximum:     500.000000
+		Default:     20.000000
+
+	Port 21:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Scale Points:
+			0.0 = "Peak"
+			1.0 = "RMS"
+
+		Symbol:      meterMode
+		Name:        Meter Mode
+		Minimum:     0.000000
+		Maximum:     1.000000
+		Default:     0.000000
+		Properties:  http://lv2plug.in/ns/lv2core#enumeration
+		             http://lv2plug.in/ns/lv2core#integer
+
+
+	Port 22:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Scale Points:
+			0.0 = "HQ"
+			1.0 = "Circuit"
+
+		Symbol:      circuitEngine
+		Name:        Circuit Engine
+		Minimum:     0.000000
+		Maximum:     1.000000
+		Default:     0.000000
+		Properties:  http://lv2plug.in/ns/lv2core#enumeration
+		             http://lv2plug.in/ns/lv2core#integer
+
+
+	Port 23:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Scale Points:
+			3.0 = "4x"
+			2.0 = "2x"
+			0.0 = "Legacy"
+			1.0 = "1x"
+
+		Symbol:      preampOversampling
+		Name:        Preamp Oversampling
+		Minimum:     0.000000
+		Maximum:     3.000000
+		Default:     2.000000
+		Properties:  http://lv2plug.in/ns/lv2core#enumeration
+		             http://lv2plug.in/ns/lv2core#integer
+
+
+	Port 24:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      gainCompensation
+		Name:        Input / Output Gain Compensation
+		Minimum:     0.000000
+		Maximum:     1.000000
+		Default:     0.000000
+		Properties:  http://lv2plug.in/ns/lv2core#toggled
+
+
+	Port 25:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Scale Points:
+			5.0 = "K-20"
+			4.0 = "K-14"
+			3.0 = "K-12"
+			2.0 = "RMS"
+			0.0 = "Legacy"
+			1.0 = "VU"
+			6.0 = "DIN"
+			7.0 = "Nordic"
+			8.0 = "BBC"
+			9.0 = "EBU"
+			10.0 = "Peak"
+
+		Symbol:      meterType
+		Name:        Meter Type
+		Minimum:     0.000000
+		Maximum:     10.000000
+		Default:     1.000000
+		Properties:  http://lv2plug.in/ns/lv2core#enumeration
+		             http://lv2plug.in/ns/lv2core#integer
+
+
+	Port 26:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      meterAES17
+		Name:        RMS +3
+		Minimum:     0.000000
+		Maximum:     1.000000
+		Default:     0.000000
+		Properties:  http://lv2plug.in/ns/lv2core#toggled
+
+
+	Port 27:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Scale Points:
+			5.0 = "K"
+			4.0 = "D"
+			0.0 = "None"
+			3.0 = "C"
+			1.0 = "A"
+			2.0 = "B"
+
+		Symbol:      meterWeighting
+		Name:        RMS Weighting
+		Minimum:     0.000000
+		Maximum:     5.000000
+		Default:     0.000000
+		Properties:  http://lv2plug.in/ns/lv2core#enumeration
+		             http://lv2plug.in/ns/lv2core#integer
+
+
+	Port 28:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#InputPort
+		Symbol:      freewheel
+		Name:        Freewheel
+		Designation: http://lv2plug.in/ns/lv2core#freeWheeling
+		Minimum:     0.000000
+		Maximum:     1.000000
+		Default:     0.000000
+		Properties:  http://lv2plug.in/ns/lv2core#connectionOptional
+		             http://lv2plug.in/ns/lv2core#toggled
+
+
+	Port 29:
+		Type:        http://lv2plug.in/ns/lv2core#ControlPort
+		             http://lv2plug.in/ns/lv2core#OutputPort
+		Symbol:      latency
+		Name:        Latency
+		Designation: http://lv2plug.in/ns/lv2core#latency
+		Minimum:     0.000000
+		Properties:  http://lv2plug.in/ns/lv2core#connectionOptional
+		             http://lv2plug.in/ns/lv2core#integer
+		             http://lv2plug.in/ns/lv2core#reportsLatency
+

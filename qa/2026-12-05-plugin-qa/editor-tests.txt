@@ -1,0 +1,23 @@
+    Finished `release` profile [optimized] target(s) in 0.76s
+     Running unittests src/lib.rs (target/release/deps/openpreamp-0dfd3bb31f208ffe)
+
+running 16 tests
+test editor::tests::frame_cost ... ignored, a benchmark: run it alone, in release
+test editor::tests::every_parameter_has_a_control ... ok
+test editor::tests::peak_bars_fall_hold_and_latch ... ok
+test editor::tests::snapshots ... ignored, writes pictures for a person to look at
+test editor::tests::meter_scales_are_1_3_0s ... ok
+test editor::tests::gain_compensation_moves_the_partner_the_other_way ... ok
+test editor::tests::one_button_steps_the_engine ... ok
+test editor::tests::model_and_pad_step_through_their_choices ... ok
+test editor::tests::controls_that_do_not_apply_ignore_the_mouse ... ok
+test editor::tests::a_key_sets_its_choice_and_a_toggle_flips ... ok
+test editor::tests::the_meter_menu_opens_over_the_channel_knobs_and_goes_away ... ok
+test editor::tests::the_window_follows_what_1_3_0_showed ... ok
+test editor::tests::text_is_whole_apart_and_readable ... ok
+test editor::tests::a_still_window_paints_nothing ... ok
+test editor::tests::knob_cells_hold_the_lit_knobs ... ok
+test editor::tests::a_damaged_frame_equals_a_full_frame ... ok
+
+test result: ok. 14 passed; 0 failed; 2 ignored; 0 measured; 26 filtered out; finished in 15.27s
+

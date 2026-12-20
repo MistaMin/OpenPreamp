@@ -1,0 +1,11 @@
+OpenPlugin full tier on the working tree: FAILED (2 passed, 1 failed, 0 skipped, 114 s)
+pass: T-LINT, T-CLIPPY
+FAIL: T-TEST  `cargo test --release` (104.4 s)
+  broken rule TS-1: Every plugin has a conformance test -> /Volumes/Developer/Dev Projects/DSP Engineering Tool/wiki/testing.md#ts-1-every-plugin-has-a-conformance-test
+  broken rule ST-9: Survive host behaviour the kit does not drive -> /Volumes/Developer/Dev Projects/DSP Engineering Tool/wiki/stability.md#st-9-survive-host-behaviour-the-kit-does-not-drive
+  | test editor::tests::vu_and_ppm_numbers_update_slower_than_the_needle ... ok
+  | test editor::tests::a_damaged_frame_equals_a_full_frame ... FAILED
+  | thread 'editor::tests::a_damaged_frame_equals_a_full_frame' (8848173) panicked at src/editor/tests.rs:460:13:
+  | test result: FAILED. 39 passed; 1 failed; 3 ignored; 0 measured; 0 filtered out; finished in 9.29s
+  | error: test failed, to rerun pass `--lib`
+  log: /Volumes/Developer/OpenGrid/OpenPreamp/target/openplugin-dev/logs/tree-T-TEST.log

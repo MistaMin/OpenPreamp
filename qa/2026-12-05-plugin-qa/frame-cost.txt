@@ -1,0 +1,44 @@
+   Compiling openpreamp v1.4.0 (/Volumes/Developer/OpenGrid/OpenPreamp)
+    Finished `release` profile [optimized] target(s) in 47.94s
+     Running unittests src/lib.rs (target/release/deps/openpreamp-0dfd3bb31f208ffe)
+
+running 1 test
+Brit: first frame (plates and all) 4460 ms
+  idle                                0.00 ms/frame  worst    0.00    0.0 % of the window
+  meters moving                       5.43 ms/frame  worst    6.55   16.9 % of the window
+  output knob dragged                53.20 ms/frame  worst  176.43    5.8 % of the window
+  the same drag again (cached)        3.73 ms/frame  worst   27.90    5.8 % of the window
+  input knob dragged, meters moving   61.57 ms/frame  worst  107.05   13.8 % of the window
+  meter type changed every frame    106.96 ms/frame  worst  295.58  100.0 % of the window
+N-Type: first frame (plates and all) 3583 ms
+  idle                                0.00 ms/frame  worst    0.00    0.0 % of the window
+  meters moving                      24.95 ms/frame  worst  224.19   16.9 % of the window
+  output knob dragged                42.51 ms/frame  worst   87.49    5.8 % of the window
+  the same drag again (cached)        2.09 ms/frame  worst   10.73    5.8 % of the window
+  input knob dragged, meters moving   55.91 ms/frame  worst  169.44   13.8 % of the window
+  meter type changed every frame    113.97 ms/frame  worst  480.13  100.0 % of the window
+FSF: first frame (plates and all) 3567 ms
+  idle                                0.00 ms/frame  worst    0.00    0.0 % of the window
+  meters moving                      25.12 ms/frame  worst  207.79   16.9 % of the window
+  output knob dragged                46.06 ms/frame  worst   91.83    5.8 % of the window
+  the same drag again (cached)        3.19 ms/frame  worst   42.98    5.8 % of the window
+  input knob dragged, meters moving   64.22 ms/frame  worst  203.72   13.8 % of the window
+  meter type changed every frame    142.27 ms/frame  worst  355.67  100.0 % of the window
+Off: first frame (plates and all) 3853 ms
+  idle                                0.00 ms/frame  worst    0.00    0.0 % of the window
+  meters moving                      33.79 ms/frame  worst  108.40   16.9 % of the window
+  output knob dragged                37.22 ms/frame  worst   82.62    5.8 % of the window
+  the same drag again (cached)        1.68 ms/frame  worst    1.75    5.8 % of the window
+  input knob dragged, meters moving   67.09 ms/frame  worst  147.28   13.8 % of the window
+  meter type changed every frame    112.84 ms/frame  worst  346.32  100.0 % of the window
+A-Type: first frame (plates and all) 3435 ms
+  idle                                0.00 ms/frame  worst    0.00    0.0 % of the window
+  meters moving                      26.31 ms/frame  worst  224.51   16.9 % of the window
+  output knob dragged                36.24 ms/frame  worst   74.77    5.8 % of the window
+  the same drag again (cached)        5.42 ms/frame  worst   47.78    5.8 % of the window
+  input knob dragged, meters moving   59.78 ms/frame  worst  159.97   13.8 % of the window
+  meter type changed every frame    109.30 ms/frame  worst  268.21  100.0 % of the window
+test editor::tests::frame_cost ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 42 filtered out; finished in 56.13s
+

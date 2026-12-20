@@ -1,0 +1,89 @@
+== plugin OpenPreamp QA26 (openpreamp) 1.4.0, formats: clap,lv2,vst3,au,aax, archs: arm64 x86_64
++ mkdir -p /private/tmp/openpreamp-plugin-qa.2BPx3I/build /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles
+== Rust libraries
++ cargo build --release --manifest-path /private/tmp/openpreamp-plugin-qa.2BPx3I/test-source/Cargo.toml -p openpreamp --target aarch64-apple-darwin --lib
+   Compiling openpreamp v1.4.0 (/private/tmp/openpreamp-plugin-qa.2BPx3I/test-source)
+    Finished `release` profile [optimized] target(s) in 5.31s
++ cargo build --release --manifest-path /private/tmp/openpreamp-plugin-qa.2BPx3I/test-source/Cargo.toml -p openpreamp --target x86_64-apple-darwin --lib
+   Compiling openpreamp v1.4.0 (/private/tmp/openpreamp-plugin-qa.2BPx3I/test-source)
+    Finished `release` profile [optimized] target(s) in 5.96s
++ mkdir -p /private/tmp/openpreamp-plugin-qa.2BPx3I/build/universal
++ lipo -create /private/tmp/openpreamp-plugin-qa.2BPx3I/build/target/aarch64-apple-darwin/release/libopenpreamp.dylib /private/tmp/openpreamp-plugin-qa.2BPx3I/build/target/x86_64-apple-darwin/release/libopenpreamp.dylib -output /private/tmp/openpreamp-plugin-qa.2BPx3I/build/universal/libopenpreamp.dylib
++ mkdir -p /private/tmp/openpreamp-plugin-qa.2BPx3I/build/universal
++ lipo -create /private/tmp/openpreamp-plugin-qa.2BPx3I/build/target/aarch64-apple-darwin/release/libopenpreamp.a /private/tmp/openpreamp-plugin-qa.2BPx3I/build/target/x86_64-apple-darwin/release/libopenpreamp.a -output /private/tmp/openpreamp-plugin-qa.2BPx3I/build/universal/libopenpreamp.a
++ cargo build --release --manifest-path /private/tmp/openpreamp-plugin-qa.2BPx3I/test-source/Cargo.toml -p openpreamp --target aarch64-apple-darwin --bin lv2_ttl
+   Compiling openpreamp v1.4.0 (/private/tmp/openpreamp-plugin-qa.2BPx3I/test-source)
+    Finished `release` profile [optimized] target(s) in 4.95s
+== CLAP
++ rm -rf /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp\ QA26.clap
++ mkdir -p /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp\ QA26.clap/Contents/MacOS
++ cp /private/tmp/openpreamp-plugin-qa.2BPx3I/build/universal/libopenpreamp.dylib /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp\ QA26.clap/Contents/MacOS/OpenPreamp\ QA26
++ install_name_tool -id @loader_path/OpenPreamp\ QA26 /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp\ QA26.clap/Contents/MacOS/OpenPreamp\ QA26
+== LV2
++ rm -rf /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreampQA26.lv2
++ mkdir -p /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreampQA26.lv2
++ cp /private/tmp/openpreamp-plugin-qa.2BPx3I/build/universal/libopenpreamp.dylib /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreampQA26.lv2/OpenPreampQA26.dylib
++ install_name_tool -id @loader_path/OpenPreampQA26.dylib /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreampQA26.lv2/OpenPreampQA26.dylib
++ /private/tmp/openpreamp-plugin-qa.2BPx3I/build/target/aarch64-apple-darwin/release/lv2_ttl /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreampQA26.lv2 OpenPreampQA26
+== native shells (cmake)
++ cmake -S /Volumes/Developer\ 2/Dependencies/OpenPluginSDK/native -B /private/tmp/openpreamp-plugin-qa.2BPx3I/build/cmake -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 -DCMAKE_OSX_ARCHITECTURES=arm64\;x86_64 -DCMAKE_C_FLAGS=\ -ffile-prefix-map=\'~\'=home\ -ffile-prefix-map=\'/private/tmp/openpreamp-plugin-qa.2BPx3I\'=deps\ -ffile-prefix-map=\'/Volumes/Developer\ 2/Dependencies/OpenPluginSDK\'=openplugin-sdk\ -ffile-prefix-map=\'~/.cargo\'=cargo\ -ffile-prefix-map=\'/private/tmp/openpreamp-plugin-qa.2BPx3I/test-source\'=workspace\ -ffile-prefix-map=\'/private/tmp/openpreamp-plugin-qa.2BPx3I/test-source\'=plugin\ -ffile-prefix-map=\'/private/tmp/openpreamp-plugin-qa.2BPx3I/build\'=build\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/Water\ Channel/third_party/vst3sdk\'=vst3sdk\ -ffile-prefix-map=\'/Volumes/Developer\ 2/SDKs/AudioUnitSDK\'=ausdk\ -ffile-prefix-map=\'/Volumes/Developer\ 2/SDKs/aax-sdk-2-8-1\'=aaxsdk -DCMAKE_CXX_FLAGS=\ -ffile-prefix-map=\'~\'=home\ -ffile-prefix-map=\'/private/tmp/openpreamp-plugin-qa.2BPx3I\'=deps\ -ffile-prefix-map=\'/Volumes/Developer\ 2/Dependencies/OpenPluginSDK\'=openplugin-sdk\ -ffile-prefix-map=\'~/.cargo\'=cargo\ -ffile-prefix-map=\'/private/tmp/openpreamp-plugin-qa.2BPx3I/test-source\'=workspace\ -ffile-prefix-map=\'/private/tmp/openpreamp-plugin-qa.2BPx3I/test-source\'=plugin\ -ffile-prefix-map=\'/private/tmp/openpreamp-plugin-qa.2BPx3I/build\'=build\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/Water\ Channel/third_party/vst3sdk\'=vst3sdk\ -ffile-prefix-map=\'/Volumes/Developer\ 2/SDKs/AudioUnitSDK\'=ausdk\ -ffile-prefix-map=\'/Volumes/Developer\ 2/SDKs/aax-sdk-2-8-1\'=aaxsdk -DCMAKE_OBJCXX_FLAGS=\ -ffile-prefix-map=\'~\'=home\ -ffile-prefix-map=\'/private/tmp/openpreamp-plugin-qa.2BPx3I\'=deps\ -ffile-prefix-map=\'/Volumes/Developer\ 2/Dependencies/OpenPluginSDK\'=openplugin-sdk\ -ffile-prefix-map=\'~/.cargo\'=cargo\ -ffile-prefix-map=\'/private/tmp/openpreamp-plugin-qa.2BPx3I/test-source\'=workspace\ -ffile-prefix-map=\'/private/tmp/openpreamp-plugin-qa.2BPx3I/test-source\'=plugin\ -ffile-prefix-map=\'/private/tmp/openpreamp-plugin-qa.2BPx3I/build\'=build\ -ffile-prefix-map=\'/Volumes/Developer/OpenGrid/Water\ Channel/third_party/vst3sdk\'=vst3sdk\ -ffile-prefix-map=\'/Volumes/Developer\ 2/SDKs/AudioUnitSDK\'=ausdk\ -ffile-prefix-map=\'/Volumes/Developer\ 2/SDKs/aax-sdk-2-8-1\'=aaxsdk -DOP_RUST_LIB=/private/tmp/openpreamp-plugin-qa.2BPx3I/build/universal/libopenpreamp.a -DOP_VST3_SDK=/Volumes/Developer/OpenGrid/Water\ Channel/third_party/vst3sdk -DOP_AU_SDK=/Volumes/Developer\ 2/SDKs/AudioUnitSDK -DOP_AAX_SDK=/Volumes/Developer\ 2/SDKs/aax-sdk-2-8-1 -DOP_ARA_SDK= -DOP_BUILD_VST3=ON -DOP_BUILD_AU=ON -DOP_BUILD_AAX=ON -DOP_PRODUCT=OpenPreamp\ QA26 -DOP_BUNDLE_ID=com.opengrid.openpreamp.qa26 -DOP_VERSION=1.4.0 -DOP_AU_VERSION=66560 -DOP_MANUFACTURER=OpenGrid -DOP_AU_SUBTYPE= -DOP_AU_MANUFACTURER= -DOP_AU_TYPE=auto -DOP_EDITOR=ON -DOP_TAIL=ON -DOP_AAX_PAGES=ON
+-- Role proofs not built: no libexample_role_tags.a (cargo build --release --lib -p example-role-tags)
+-- Expression proof not built: no libexample_expression_synth.a (cargo build --release --lib -p example-expression-synth)
+-- Identity proofs not built: no libexample_pinned_*.a (cargo build --release --lib -p example-pinned-a -p example-pinned-b -p example-pinned-plain-a -p example-pinned-plain-b)
+-- [SMTG] Check C++ compiler
+-- [SMTG] Building with Xcode version: 16.0
+-- [SMTG] SMTG_AAX_SDK_PATH is not set. If you need it, please download the AAX SDK!
+-- Audio Unit type from the plugin: aufx
+-- Audio Unit codes pinned by the plugin: QA26 OPre
+-- Configuring done (1.7s)
+-- Generating done (0.2s)
+-- Build files have been written to: /private/tmp/openpreamp-plugin-qa.2BPx3I/build/cmake
++ cmake --build /private/tmp/openpreamp-plugin-qa.2BPx3I/build/cmake --config Release -j 4 --target OpenPluginVST3 OpenPluginAU OpenPluginAAX
+[ 11%] Built target pluginterfaces
+[ 35%] Built target base
+[ 58%] Built target sdk_common
+[ 94%] Built target sdk
+[ 94%] Linking CXX CFBundle shared module "OpenPreamp QA26.vst3/Contents/MacOS/OpenPreamp QA26"
+/private/tmp/openpreamp-plugin-qa.2BPx3I/build/cmake/OpenPreamp QA26.vst3: replacing existing signature
+[100%] Built target OpenPluginVST3
+[ 83%] Built target openplugin_au_sdk
+[ 83%] Linking CXX CFBundle shared module "OpenPreamp QA26.component/Contents/MacOS/OpenPreamp QA26"
+/private/tmp/openpreamp-plugin-qa.2BPx3I/build/cmake/OpenPreamp QA26.component: replacing existing signature
+[100%] Built target OpenPluginAU
+[  5%] Linking CXX executable OpenPluginAAXPages
+[ 89%] Built target openplugin_aax_sdk
+[ 89%] Built target OpenPluginAAXPages
+[ 89%] Linking CXX CFBundle shared module "OpenPreamp QA26.aaxplugin/Contents/MacOS/OpenPreamp QA26"
+/private/tmp/openpreamp-plugin-qa.2BPx3I/build/cmake/OpenPreamp QA26.aaxplugin: replacing existing signature
+[100%] Built target OpenPluginAAX
++ rm -rf /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp\ QA26.vst3
++ cp -R /private/tmp/openpreamp-plugin-qa.2BPx3I/build/cmake/OpenPreamp\ QA26.vst3 /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp\ QA26.vst3
++ rm -rf /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp\ QA26.component
++ cp -R /private/tmp/openpreamp-plugin-qa.2BPx3I/build/cmake/OpenPreamp\ QA26.component /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp\ QA26.component
++ rm -rf /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp\ QA26.aaxplugin
++ cp -R /private/tmp/openpreamp-plugin-qa.2BPx3I/build/cmake/OpenPreamp\ QA26.aaxplugin /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp\ QA26.aaxplugin
+== signing: ad-hoc
++ codesign --force --deep --sign - /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp\ QA26.clap
+/private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.clap: replacing existing signature
++ codesign --force --deep --sign - /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreampQA26.lv2/OpenPreampQA26.dylib
+/private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreampQA26.lv2/OpenPreampQA26.dylib: replacing existing signature
++ codesign --force --deep --sign - /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp\ QA26.vst3
+/private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.vst3: replacing existing signature
++ codesign --force --deep --sign - /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp\ QA26.component
+/private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.component: replacing existing signature
++ codesign --force --deep --sign - /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp\ QA26.aaxplugin
+/private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.aaxplugin: replacing existing signature
+== checks
+codesign ok: /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.clap
+codesign ok: /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreampQA26.lv2/OpenPreampQA26.dylib
+codesign ok: /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.vst3
+codesign ok: /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.component
+codesign ok: /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.aaxplugin
+install name: @loader_path/OpenPreampQA26.dylib
+no build path found in any binary
+architectures (x86_64 arm64): /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.clap/Contents/MacOS/OpenPreamp QA26
+architectures (x86_64 arm64): /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreampQA26.lv2/OpenPreampQA26.dylib
+architectures (x86_64 arm64): /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.vst3/Contents/MacOS/OpenPreamp QA26
+architectures (x86_64 arm64): /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.component/Contents/MacOS/OpenPreamp QA26
+architectures (x86_64 arm64): /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles/OpenPreamp QA26.aaxplugin/Contents/MacOS/OpenPreamp QA26
+== done: /private/tmp/openpreamp-plugin-qa.2BPx3I/bundles

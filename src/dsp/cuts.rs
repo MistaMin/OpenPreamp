@@ -99,12 +99,13 @@ pub struct MonoMaker {
     slew: f64,
     state: f64,
     coefficient: f64,
+    phase: u32,
     moving: bool,
 }
 
 impl Default for MonoMaker {
     fn default() -> Self {
-        let mut m = Self { rate: 48000.0, frequency: 20.0, target: 20.0, slew: 0.0, state: 0.0, coefficient: 0.0, moving: false };
+        let mut m = Self { rate: 48000.0, frequency: 20.0, target: 20.0, slew: 0.0, state: 0.0, coefficient: 0.0, phase: 0, moving: false };
         m.prepare(48000.0, 20.0);
         m
     }
@@ -115,6 +116,7 @@ impl MonoMaker {
         self.rate = rate;
         self.frequency = cutoff;
         self.target = cutoff;
+        self.phase = 0;
         self.moving = false;
         self.slew = slew(rate);
         self.reset();
@@ -138,7 +140,12 @@ impl MonoMaker {
                 self.frequency = self.target;
                 self.moving = false;
             }
-            self.update();
+            // PF-1: a new coefficient (a `tan`) every 16 samples of a glide, as the cuts do.
+            self.phase += 1;
+            if self.phase == 16 || !self.moving {
+                self.phase = 0;
+                self.update();
+            }
         }
         let x = side as f64;
         let v = (x - self.state) * self.coefficient;
@@ -179,6 +186,19 @@ mod tests {
         assert!((gain_db(48000.0, 200.0, |x| c.process(0, x)) + 3.0).abs() < 0.1);
         c.reset();
         assert!((gain_db(48000.0, 25.0, |x| c.process(0, x)) + 36.0).abs() < 0.5, "three octaves below: -36 dB");
+    }
+
+    #[test]
+    fn a_mono_maker_glide_ends_on_the_target_coefficient() {
+        let (mut glided, mut direct) = (MonoMaker::default(), MonoMaker::default());
+        glided.prepare(48000.0, 20.0);
+        direct.prepare(48000.0, 300.0);
+        glided.set_frequency(300.0);
+        for _ in 0..48000 {
+            glided.process(0.1);
+        }
+        assert!(!glided.moving);
+        assert_eq!(glided.coefficient, direct.coefficient);
     }
 
     #[test]

@@ -8,6 +8,7 @@
 use super::adaa::{self, Mode, Residual};
 use super::biquad::{self, Biquad};
 use super::circuits::{AType, Brit, Circuit, Fsf, NType};
+use super::solver::Solver;
 use super::reduced::Curve;
 use std::f64::consts::PI;
 
@@ -103,6 +104,7 @@ impl Preamp {
         [self.n_ok, self.b_ok, self.f_ok, self.a_ok] = n.ok;
         adaa::rail_table();
         n_loops();
+        leg_table();
     }
 
     pub fn set_type(&mut self, t: PreampType) {
@@ -166,6 +168,25 @@ impl Preamp {
         self.process_channel(data, ch, t, on);
     }
 
+    /// The HQ netlists of a stereo pair, both channels at once. False when the setting is not an HQ
+    /// netlist; nothing is processed then.
+    pub fn process_hq_pair(&mut self, l: &mut [f32], r: &mut [f32]) -> bool {
+        if self.bypassed || !self.circuit_on {
+            return false;
+        }
+        let t = self.kind;
+        self.ensure_config(t, true);
+        let set = &mut self.gain_set;
+        match t {
+            PreampType::NType if self.n_ok => process_circuit_pair(&mut self.n_circ, set, l, r),
+            PreampType::Brit if self.b_ok => process_circuit_pair(&mut self.b_circ, set, l, r),
+            PreampType::Fsf if self.f_ok => process_circuit_pair(&mut self.f_circ, set, l, r),
+            PreampType::AType if self.a_ok => process_circuit_pair(&mut self.a_circ, set, l, r),
+            _ => return false,
+        }
+        true
+    }
+
     fn process_channel(&mut self, data: &mut [f32], ch: usize, t: PreampType, circuit: bool) {
         if circuit {
             let last = &mut self.gain_set[ch];
@@ -190,34 +211,44 @@ impl Preamp {
                 const OUT_DRIVE: f64 = 1.35;
                 const OUT_ASYM: f64 = 0.08;
                 let mode = self.adaa_mode();
-                for x in data.iter_mut() {
-                    let s = *x as f64;
-                    let st = &mut self.f_adaa[ch];
-                    let inp = st[0].step(
-                        s,
-                        (IN_W1 * (IN_K1 * s).tanh() + IN_W2 * (IN_K2 * s).tanh()) / IN_NORM + IN_ASYM * s * s,
-                        (IN_W1 * adaa::log_cosh(IN_K1 * s) / IN_K1 + IN_W2 * adaa::log_cosh(IN_K2 * s) / IN_K2) / IN_NORM + IN_ASYM * s * s * s / 3.0,
-                        1.0,
-                        mode,
-                    );
-                    let y = st[1].step(
-                        inp,
-                        (OUT_DRIVE * inp).tanh() / OUT_DRIVE + OUT_ASYM * inp * inp.abs(),
-                        adaa::log_cosh(OUT_DRIVE * inp) / (OUT_DRIVE * OUT_DRIVE) + OUT_ASYM * inp * inp * inp.abs() / 3.0,
-                        1.0,
-                        mode,
-                    );
-                    *x = if circuit { self.lp[ch].process(self.hp[ch].process(y as f32)) } else { y as f32 };
+                let st = &mut self.f_adaa[ch];
+                let (hp, lp) = (&mut self.hp[ch], &mut self.lp[ch]);
+                let mut t = [0.0f64; 64];
+                for run in data.chunks_mut(64) {
+                    let t = &mut t[..run.len()];
+                    for (x, inp) in run.iter().zip(t.iter_mut()) {
+                        let s = *x as f64;
+                        let ((t1, l1), (t2, l2)) = (adaa::tanh_log_cosh(IN_K1 * s), adaa::tanh_log_cosh(IN_K2 * s));
+                        *inp = st[0].step(
+                            s,
+                            (IN_W1 * t1 + IN_W2 * t2) / IN_NORM + IN_ASYM * s * s,
+                            (IN_W1 * l1 / IN_K1 + IN_W2 * l2 / IN_K2) / IN_NORM + IN_ASYM * s * s * s / 3.0,
+                            1.0,
+                            mode,
+                        );
+                    }
+                    for (x, &inp) in run.iter_mut().zip(t.iter()) {
+                        let (t3, l3) = adaa::tanh_log_cosh(OUT_DRIVE * inp);
+                        let y = st[1].step(
+                            inp,
+                            t3 / OUT_DRIVE + OUT_ASYM * inp * inp.abs(),
+                            l3 / (OUT_DRIVE * OUT_DRIVE) + OUT_ASYM * inp * inp * inp.abs() / 3.0,
+                            1.0,
+                            mode,
+                        );
+                        *x = if circuit { lp.process(hp.process(y as f32)) } else { y as f32 };
+                    }
                 }
             }
             PreampType::AType => {
                 let mode = self.adaa_mode();
                 for x in data.iter_mut() {
                     let v = *x as f64;
+                    let (t, l) = adaa::tanh_log_cosh(1.4 * v);
                     *x = self.a_adaa[ch].step(
                         v,
-                        (1.4 * v).tanh() / 1.4 + 0.03 * v * v.abs(),
-                        adaa::log_cosh(1.4 * v) / (1.4 * 1.4) + 0.01 * v * v * v.abs(),
+                        t / 1.4 + 0.03 * v * v.abs(),
+                        l / (1.4 * 1.4) + 0.01 * v * v * v.abs(),
                         1.0,
                         mode,
                     ) as f32;
@@ -231,59 +262,82 @@ impl Preamp {
     /// Brit static model: balanced degenerated-transistor input stage + op-amp stages, at 0 dB
     /// drive (the whole open-loop gain in the first stage, unity in the second).
     fn process_brit(&mut self, data: &mut [f32], ch: usize, circuit: bool) {
-        const OPEN_GAIN: f64 = 20.0;
+        const OPEN_GAIN: f64 = BRIT_KAPPA + 1.0;
         const SWING: f64 = 1.0;
         const V_SCALE: f64 = OPEN_GAIN / SWING;
         const LEG_MISMATCH: f64 = 0.0015;
         const RAIL_CLIP: f64 = 1.2;
-        let kappa = OPEN_GAIN - 1.0;
+        let kappa = BRIT_KAPPA;
+        let legs = leg_table();
         let mode = self.adaa_mode();
-        for x in data.iter_mut() {
-            let v = *x as f64 * V_SCALE;
-            let leg_a = solve_leg(v, kappa);
-            let leg_b = solve_leg(-v, kappa);
-            let st = &mut self.b_adaa[ch];
-            let mut o1 = st[0].step(
-                v,
-                0.5 * SWING * ((1.0 + LEG_MISMATCH) * leg_a - leg_b - LEG_MISMATCH),
-                0.5 * SWING * ((1.0 + LEG_MISMATCH) * adaa::leg_f(leg_a, kappa) + adaa::leg_f(leg_b, kappa) - LEG_MISMATCH * v),
-                0.5 * SWING * (2.0 + LEG_MISMATCH) / (1.0 + kappa),
-                mode,
-            );
-            o1 = st[1].step(o1, rail_limit(o1, RAIL_CLIP), adaa::rail_limit_f(o1, RAIL_CLIP), 1.0, mode);
-            let b = &mut self.brit[ch];
-            if circuit {
-                b[0] += self.brit_a[0] * (o1 - b[0]);
-                o1 -= b[0];
+        let st = &mut self.b_adaa[ch];
+        let (b, brit_a) = (&mut self.brit[ch], self.brit_a);
+        let mut t = [0.0f64; 64];
+        for run in data.chunks_mut(64) {
+            let t = &mut t[..run.len()];
+            for (x, o) in run.iter().zip(t.iter_mut()) {
+                let v = *x as f64 * V_SCALE;
+                let leg_a = legs.leg(v);
+                let leg_b = legs.leg(-v);
+                *o = st[0].step(
+                    v,
+                    0.5 * SWING * ((1.0 + LEG_MISMATCH) * leg_a - leg_b - LEG_MISMATCH),
+                    0.5 * SWING * ((1.0 + LEG_MISMATCH) * adaa::leg_f(leg_a, kappa) + adaa::leg_f(leg_b, kappa) - LEG_MISMATCH * v),
+                    0.5 * SWING * (2.0 + LEG_MISMATCH) / (1.0 + kappa),
+                    mode,
+                );
             }
-            let mut o2 = st[2].step(o1, rail_limit(o1, RAIL_CLIP), adaa::rail_limit_f(o1, RAIL_CLIP), 1.0, mode);
-            if circuit {
-                b[1] += self.brit_a[1] * (o2 - b[1]);
-                o2 -= b[1];
-                b[2] += self.brit_a[2] * (o2 - b[2]);
-                o2 -= b[2];
+            for o in t.iter_mut() {
+                let mut o1 = st[1].step(*o, rail_limit(*o, RAIL_CLIP), adaa::rail_limit_f(*o, RAIL_CLIP), 1.0, mode);
+                if circuit {
+                    b[0] += brit_a[0] * (o1 - b[0]);
+                    o1 -= b[0];
+                }
+                *o = o1;
             }
-            *x = o2 as f32;
+            for (x, &o1) in run.iter_mut().zip(t.iter()) {
+                let mut o2 = st[2].step(o1, rail_limit(o1, RAIL_CLIP), adaa::rail_limit_f(o1, RAIL_CLIP), 1.0, mode);
+                if circuit {
+                    b[1] += brit_a[1] * (o2 - b[1]);
+                    o2 -= b[1];
+                    b[2] += brit_a[2] * (o2 - b[2]);
+                    o2 -= b[2];
+                }
+                *x = o2 as f32;
+            }
         }
     }
 
-    /// N-Type static model at 0 dB drive (the netlist simulation is `process_circuit`).
+    /// N-Type static model at 0 dB drive (the netlist simulation is `process_circuit`). Run stage by
+    /// stage over short runs of samples: the stages share no state, so each sample sees the same
+    /// arithmetic as before, and the core gets many independent samples of one short stage at once.
     fn process_n(&mut self, data: &mut [f32], ch: usize) {
+        const RUN: usize = 64;
         let mode = self.adaa_mode();
         let [gain_loop, drive_loop] = n_loops();
-        for x in data.iter_mut() {
-            let v0 = *x as f64;
-            let st = &mut self.n_adaa[ch];
-            let v = st[0].step(v0, core_saturate(v0, 2.0), adaa::core_saturate_f(v0, 2.0), 1.0, mode);
-            let mut y1 = gain_loop.process(v);
-            y1 = st[1].step(y1, asym_limit(y1, 1.5, 1.1), adaa::asym_limit_f(y1, 1.5, 1.1), 1.0, mode);
-            self.n_dc1[ch] += self.dc_a * (y1 - self.n_dc1[ch]);
-            y1 -= self.n_dc1[ch];
-            let mut y2 = drive_loop.process(y1);
-            y2 = st[2].step(y2, asym_limit(y2, 1.6, 1.3), adaa::asym_limit_f(y2, 1.6, 1.3), 1.0, mode);
-            self.n_dc2[ch] += self.dc_a * (y2 - self.n_dc2[ch]);
-            y2 -= self.n_dc2[ch];
-            *x = st[3].step(y2, core_saturate(y2, 2.5), adaa::core_saturate_f(y2, 2.5), 1.0, mode) as f32;
+        let dc_a = self.dc_a;
+        let st = &mut self.n_adaa[ch];
+        let (dc1, dc2) = (&mut self.n_dc1[ch], &mut self.n_dc2[ch]);
+        let mut t = [0.0f64; RUN];
+        for run in data.chunks_mut(RUN) {
+            let t = &mut t[..run.len()];
+            for (x, y) in run.iter().zip(t.iter_mut()) {
+                let v0 = *x as f64;
+                let v = st[0].step(v0, core_saturate(v0, 2.0), adaa::core_saturate_f(v0, 2.0), 1.0, mode);
+                *y = gain_loop.process(v);
+            }
+            for y in t.iter_mut() {
+                let mut y1 = st[1].step(*y, asym_limit(*y, 1.5, 1.1), adaa::asym_limit_f(*y, 1.5, 1.1), 1.0, mode);
+                *dc1 += dc_a * (y1 - *dc1);
+                y1 -= *dc1;
+                *y = drive_loop.process(y1);
+            }
+            for (x, y) in run.iter_mut().zip(t.iter()) {
+                let mut y2 = st[2].step(*y, asym_limit(*y, 1.6, 1.3), adaa::asym_limit_f(*y, 1.6, 1.3), 1.0, mode);
+                *dc2 += dc_a * (y2 - *dc2);
+                y2 -= *dc2;
+                *x = st[3].step(y2, core_saturate(y2, 2.5), adaa::core_saturate_f(y2, 2.5), 1.0, mode) as f32;
+            }
         }
     }
 
@@ -387,6 +441,39 @@ fn netlists() -> &'static Netlists {
     })
 }
 
+/// Both channels of a stereo pair through their netlists, the two solvers stepped together
+/// (`Solver::step_pair`). Each channel gets what `process_circuit` gives it alone.
+fn process_circuit_pair<C: Circuit>(circuits: &mut [C; MAX_CH], gain_set: &mut [bool; MAX_CH], l: &mut [f32], r: &mut [f32]) {
+    let [a, b] = circuits;
+    for (xl, xr) in l.iter_mut().zip(r.iter_mut()) {
+        if !gain_set[0] {
+            a.set_gain(1.0);
+            gain_set[0] = true;
+        }
+        if !gain_set[1] {
+            b.set_gain(1.0);
+            gain_set[1] = true;
+        }
+        a.set_input(*xl as f64);
+        b.set_input(*xr as f64);
+        Solver::step_pair(a.solver(), b.solver());
+        *xl = circuit_output(a, &mut gain_set[0]);
+        *xr = circuit_output(b, &mut gain_set[1]);
+    }
+}
+
+/// The circuit's output sample; a circuit that left the finite range goes back to its operating point.
+fn circuit_output<C: Circuit>(c: &mut C, gain_set: &mut bool) -> f32 {
+    let y = c.output();
+    if y.is_finite() {
+        y as f32
+    } else {
+        c.restore_dc();
+        *gain_set = false;
+        0.0
+    }
+}
+
 /// Full netlist simulation at the running rate, at OpenPreamp's fixed 0 dB circuit gain.
 fn process_circuit<C: Circuit>(c: &mut C, gain_set: &mut bool, data: &mut [f32]) {
     for x in data.iter_mut() {
@@ -469,6 +556,49 @@ fn asym_limit(v: f64, pos: f64, neg: f64) -> f64 {
     rail_limit(v, if v >= 0.0 { pos } else { neg })
 }
 
+/// Brit's input legs (kappa 19) as a table: `solve_leg` costs seven `exp` and the model needs two
+/// legs a sample. Cubic Hermite on a uniform grid (the slope is known exactly: I / (1 + kappa I)),
+/// within 1e-10 of the solve; the solve itself beyond the grid (inputs above +6 dBFS).
+struct LegTable {
+    value: Box<[f64]>,
+    slope: Box<[f64]>,
+}
+
+const BRIT_KAPPA: f64 = 19.0;
+const LEG_MAX: f64 = 40.0;
+const LEG_PER_VOLT: f64 = 128.0;
+
+impl LegTable {
+    fn new() -> Self {
+        let n = (2.0 * LEG_MAX * LEG_PER_VOLT) as usize + 1;
+        let value: Box<[f64]> = (0..n).map(|i| solve_leg(i as f64 / LEG_PER_VOLT - LEG_MAX, BRIT_KAPPA)).collect();
+        let slope = value.iter().map(|i| i / (1.0 + BRIT_KAPPA * i) / LEG_PER_VOLT).collect();
+        Self { value, slope }
+    }
+
+    #[inline]
+    fn leg(&self, v: f64) -> f64 {
+        let u = (v + LEG_MAX) * LEG_PER_VOLT;
+        // Negated so NaN takes the solve too.
+        if !(u >= 0.0 && u < (self.value.len() - 1) as f64) {
+            return solve_leg(v, BRIT_KAPPA);
+        }
+        let i = u as usize;
+        let s = u - i as f64;
+        let (s2, s3) = (s * s, s * s * s);
+        match (self.value.get(i..i + 2), self.slope.get(i..i + 2)) {
+            (Some(y), Some(d)) => (2.0 * s3 - 3.0 * s2 + 1.0) * y[0] + (s3 - 2.0 * s2 + s) * d[0] + (3.0 * s2 - 2.0 * s3) * y[1] + (s3 - s2) * d[1],
+            _ => solve_leg(v, BRIT_KAPPA),
+        }
+    }
+}
+
+/// Built once per process; `prepare` builds it so the audio thread never does.
+fn leg_table() -> &'static LegTable {
+    static TABLE: std::sync::OnceLock<LegTable> = std::sync::OnceLock::new();
+    TABLE.get_or_init(LegTable::new)
+}
+
 /// One transistor leg: solves w + kappa (e^w - 1) = v and returns e^w (relative collector current).
 #[inline]
 fn solve_leg(v: f64, kappa: f64) -> f64 {
@@ -489,5 +619,22 @@ fn rail_limit(v: f64, rail: f64) -> f64 {
     let t = v.abs() / rail;
     let t2 = t * t;
     let t4 = t2 * t2;
-    v / (1.0 + t4 * t4).powf(0.125)
+    v / (1.0 + t4 * t4).sqrt().sqrt().sqrt()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_leg_table_follows_the_solve() {
+        let t = leg_table();
+        let mut worst = 0.0f64;
+        for i in 0..=2_000_000 {
+            let v = -45.0 + 90.0 * i as f64 / 2_000_000.0;
+            worst = worst.max((t.leg(v) - solve_leg(v, BRIT_KAPPA)).abs());
+        }
+        assert!(worst < 1e-10, "{worst:e}");
+        assert_eq!(t.leg(f64::NAN).is_nan(), solve_leg(f64::NAN, BRIT_KAPPA).is_nan());
+    }
 }

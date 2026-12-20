@@ -10,33 +10,6 @@ use openplugin::dsp::{design_kaiser, fir_group_delay, FirKind, MinPhaseHalfband}
 const PASSBAND: f64 = 0.45;
 const STOPBAND_DB: f64 = 100.0;
 
-/// History of the newest `k` samples, newest first, contiguous (two copies of the ring).
-struct History {
-    buf: Vec<f64>,
-    pos: usize,
-    k: usize,
-}
-
-impl History {
-    fn new(k: usize) -> Self {
-        Self { buf: vec![0.0; 2 * k], pos: 0, k }
-    }
-    fn clear(&mut self) {
-        self.buf.fill(0.0);
-        self.pos = 0;
-    }
-    #[inline]
-    fn push(&mut self, x: f64) {
-        self.pos = if self.pos == 0 { self.k - 1 } else { self.pos - 1 };
-        self.buf[self.pos] = x;
-        self.buf[self.pos + self.k] = x;
-    }
-    #[inline]
-    fn dot(&self, taps: &[f64]) -> f64 {
-        self.buf[self.pos..self.pos + self.k].iter().zip(taps).map(|(a, b)| a * b).sum()
-    }
-}
-
 /// One polyphase branch: a dot product, or a single tap. A half-band design leaves one branch
 /// with only its centre tap (the others are zero to f32 rounding), which is then a plain delay.
 enum Phase {
@@ -53,12 +26,108 @@ impl Phase {
             _ => Phase::Taps(taps),
         }
     }
+}
 
+/// Outputs computed side by side. Each lane adds up its own dot product in the original order
+/// (taps ascending, from -0.0), so the result is bit for bit that of one output at a time; the
+/// lanes only give the core independent additions to overlap.
+const LANES: usize = 8;
+
+/// Input history then the block, oldest first: `buf[hist - 1 + i - j]` is x[i - j] when `hist`
+/// samples of history precede the block.
+struct Line {
+    buf: Vec<f64>,
+    hist: usize,
+}
+
+impl Line {
+    fn new(hist: usize, max_block: usize) -> Self {
+        Self { buf: vec![0.0; hist + max_block], hist }
+    }
+    fn clear(&mut self) {
+        self.buf.fill(0.0);
+    }
     #[inline]
-    fn apply(&self, h: &History) -> f64 {
-        match self {
-            Phase::Taps(taps) => h.dot(taps),
-            Phase::Single(i, t) => h.buf[h.pos + i] * t,
+    fn load(&mut self, input: impl Iterator<Item = f32>) {
+        for (d, x) in self.buf[self.hist..].iter_mut().zip(input) {
+            *d = x as f64;
+        }
+    }
+    /// Keeps the newest `hist` samples after a block of `n`.
+    #[inline]
+    fn advance(&mut self, n: usize) {
+        self.buf.copy_within(n..n + self.hist, 0);
+    }
+}
+
+/// out(i, a, b) for i in 0..count, a = sum_j ta[j] x_a[i - j], b = sum_j tb[j] x_b[i - j], where
+/// x_a[i - j] = la[oa + i - j] (and likewise b).
+#[inline(always)]
+#[allow(clippy::too_many_arguments)]
+fn fir2(la: &[f64], oa: usize, ta: &[f64], lb: &[f64], ob: usize, tb: &[f64], count: usize, mut out: impl FnMut(usize, f64, f64)) {
+    let k = ta.len().min(tb.len());
+    let mut i = 0;
+    while i + LANES <= count {
+        let (mut a, mut b) = ([-0.0f64; LANES], [-0.0f64; LANES]);
+        for j in 0..k {
+            let (ca, cb) = (ta[j], tb[j]);
+            let xa = &la[oa + i - j..][..LANES];
+            let xb = &lb[ob + i - j..][..LANES];
+            for ((a, b), (xa, xb)) in a.iter_mut().zip(b.iter_mut()).zip(xa.iter().zip(xb)) {
+                *a += xa * ca;
+                *b += xb * cb;
+            }
+        }
+        for l in 0..LANES {
+            out(i + l, a[l], b[l]);
+        }
+        i += LANES;
+    }
+    while i < count {
+        let (mut a, mut b) = (-0.0f64, -0.0f64);
+        for j in 0..k {
+            a += la[oa + i - j] * ta[j];
+            b += lb[ob + i - j] * tb[j];
+        }
+        out(i, a, b);
+        i += 1;
+    }
+}
+
+/// One branch over a line, any kind: the dot products side by side, or the single tap.
+#[inline(always)]
+fn fir1(l: &[f64], o: usize, phase: &Phase, count: usize, mut out: impl FnMut(usize, f64)) {
+    match phase {
+        Phase::Single(idx, t) => {
+            for i in 0..count {
+                out(i, l[o + i - idx] * t);
+            }
+        }
+        Phase::Taps(taps) => {
+            let k = taps.len();
+            let mut i = 0;
+            while i + LANES <= count {
+                let mut a = [-0.0f64; LANES];
+                for j in 0..k {
+                    let c = taps[j];
+                    let x = &l[o + i - j..][..LANES];
+                    for (s, x) in a.iter_mut().zip(x) {
+                        *s += x * c;
+                    }
+                }
+                for (q, &a) in a.iter().enumerate() {
+                    out(i + q, a);
+                }
+                i += LANES;
+            }
+            while i < count {
+                let mut a = -0.0f64;
+                for j in 0..k {
+                    a += l[o + i - j] * taps[j];
+                }
+                out(i, a);
+                i += 1;
+            }
         }
     }
 }
@@ -67,13 +136,14 @@ impl Phase {
 struct Stage {
     even: Phase,
     odd: Phase,
-    up: History,
-    down_even: History,
-    down_odd: History,
+    k: usize,
+    up: Line,
+    down_even: Line,
+    down_odd: Line,
 }
 
 impl Stage {
-    fn new(taps: &[f64]) -> Self {
+    fn new(taps: &[f64], max_in: usize) -> Self {
         let k = taps.len().div_ceil(2);
         let mut even = vec![0.0; k];
         let mut odd = vec![0.0; k];
@@ -84,7 +154,8 @@ impl Stage {
                 odd[i / 2] = t;
             }
         }
-        Self { even: Phase::new(even), odd: Phase::new(odd), up: History::new(k), down_even: History::new(k), down_odd: History::new(k) }
+        // up: k - 1 samples of history; down: the odd phase lags the even one by a sample.
+        Self { even: Phase::new(even), odd: Phase::new(odd), k, up: Line::new(k - 1, max_in), down_even: Line::new(k - 1, max_in), down_odd: Line::new(k, max_in) }
     }
 
     fn reset(&mut self) {
@@ -94,22 +165,40 @@ impl Stage {
     }
 
     fn upsample(&mut self, input: &[f32], output: &mut [f32]) {
-        for (i, &x) in input.iter().enumerate() {
-            self.up.push(x as f64);
-            output[2 * i] = (2.0 * self.even.apply(&self.up)) as f32;
-            output[2 * i + 1] = (2.0 * self.odd.apply(&self.up)) as f32;
+        let n = input.len();
+        self.up.load(input.iter().copied());
+        let (l, o) = (&self.up.buf[..], self.k - 1);
+        match (&self.even, &self.odd) {
+            (Phase::Taps(even), Phase::Taps(odd)) => fir2(l, o, even, l, o, odd, n, |i, e, d| {
+                output[2 * i] = (2.0 * e) as f32;
+                output[2 * i + 1] = (2.0 * d) as f32;
+            }),
+            (even, odd) => {
+                fir1(l, o, even, n, |i, e| output[2 * i] = (2.0 * e) as f32);
+                fir1(l, o, odd, n, |i, d| output[2 * i + 1] = (2.0 * d) as f32);
+            }
         }
+        self.up.advance(n);
     }
 
     fn downsample(&mut self, input: &[f32], output: &mut [f32]) {
-        for (i, y) in output.iter_mut().enumerate() {
-            // y[n] = sum h[k] x[2n - k]: even taps on even samples, odd taps on the sample before
-            self.down_even.push(input[2 * i] as f64);
-            let e = self.even.apply(&self.down_even);
-            let o = self.odd.apply(&self.down_odd);
-            self.down_odd.push(input[2 * i + 1] as f64);
-            *y = (e + o) as f32;
+        // y[n] = sum h[k] x[2n - k]: even taps on even samples, odd taps on the sample before
+        let n = output.len();
+        self.down_even.load(input.iter().step_by(2).copied());
+        self.down_odd.load(input.iter().skip(1).step_by(2).copied());
+        let (le, lo, o) = (&self.down_even.buf[..], &self.down_odd.buf[..], self.k - 1);
+        match (&self.even, &self.odd) {
+            (Phase::Taps(even), Phase::Taps(odd)) => fir2(le, o, even, lo, o, odd, n, |i, e, d| output[i] = (e + d) as f32),
+            (Phase::Taps(_), Phase::Single(idx, t)) => fir1(le, o, &self.even, n, |i, e| output[i] = (e + lo[o + i - idx] * t) as f32),
+            (Phase::Single(idx, t), Phase::Taps(_)) => fir1(lo, o, &self.odd, n, |i, d| output[i] = (le[o + i - idx] * t + d) as f32),
+            (Phase::Single(ie, te), Phase::Single(io, to)) => {
+                for i in 0..n {
+                    output[i] = (le[o + i - ie] * te + lo[o + i - io] * to) as f32;
+                }
+            }
         }
+        self.down_even.advance(n);
+        self.down_odd.advance(n);
     }
 }
 
@@ -141,7 +230,7 @@ fn design(session_rate: f64, stage: usize, linear: bool) -> (Vec<f64>, f64) {
 }
 
 impl Chain {
-    fn new(session_rate: f64, factor: usize, linear: bool) -> Self {
+    fn new(session_rate: f64, factor: usize, linear: bool, max_block: usize) -> Self {
         let n = factor.trailing_zeros() as usize;
         let mut stages = Vec::with_capacity(n);
         let mut latency = 0.0;
@@ -149,7 +238,7 @@ impl Chain {
             let (taps, delay) = design(session_rate, s, linear);
             // one way at the 2x rate of stage s, there and back, in session samples
             latency += delay / (1 << (s + 1)) as f64 * 2.0;
-            stages.push([Stage::new(&taps), Stage::new(&taps)]);
+            stages.push([Stage::new(&taps, max_block << s), Stage::new(&taps, max_block << s)]);
         }
         Self { stages, latency: latency.round() as usize }
     }
@@ -175,7 +264,7 @@ impl Multirate {
     /// Designs both paths (allocates) for blocks of up to `max_block` session samples.
     pub fn new(session_rate: f64, max_block: usize) -> Self {
         let buf = || [vec![0.0f32; max_block * 4], vec![0.0f32; max_block * 4]];
-        Self { two: Chain::new(session_rate, 2, false), four: Chain::new(session_rate, 4, true), bufs: [buf(), buf()], factor: 1 }
+        Self { two: Chain::new(session_rate, 2, false, max_block), four: Chain::new(session_rate, 4, true, max_block), bufs: [buf(), buf()], factor: 1 }
     }
 
     /// Selects 1, 2 or 4; a change resets the filters of the new path.
@@ -283,6 +372,52 @@ mod tests {
 
     fn run(m: &mut Multirate, io: &mut [Vec<f32>; 2], core: impl FnOnce(&mut [&mut [f32]])) {
         m.process(&mut io.iter_mut().map(Vec::as_mut_slice).collect::<Vec<_>>(), 512, core);
+    }
+
+    /// The block FIR against the plain per-sample sums (taps ascending from -0.0), bit for bit, over
+    /// blocks of every size up to 40 and both filter kinds (all taps, and a half-band's single tap).
+    #[test]
+    fn block_fir_matches_the_per_sample_sums_bit_for_bit() {
+        for linear in [false, true] {
+            let (taps, _) = design(48000.0, 0, linear);
+            let k = taps.len().div_ceil(2);
+            let tap = |phase: usize, j: usize| taps.get(2 * j + phase).copied().unwrap_or(0.0);
+            let live = |phase: usize| match Phase::new((0..k).map(|j| tap(phase, j)).collect()) {
+                Phase::Taps(_) => None,
+                Phase::Single(i, t) => Some((i, t)),
+            };
+            let sum = |phase: usize, x: &dyn Fn(isize) -> f64, n: isize| match live(phase) {
+                Some((i, t)) => x(n - i as isize) * t,
+                None => (0..k).fold(-0.0, |s, j| s + x(n - j as isize) * tap(phase, j)),
+            };
+            let mut stage = Stage::new(&taps, 64);
+            let input: Vec<f32> = (0..2000).map(|i| ((i as f64 * 0.37).sin() * (i as f64 * 0.011).cos()) as f32).collect();
+            let x = |n: isize| if n < 0 { 0.0 } else { input[n as usize] as f64 };
+            let (mut up, mut start, mut size) = (vec![0.0f32; 4000], 0, 1);
+            while start < input.len() {
+                let n = size.min(input.len() - start);
+                stage.upsample(&input[start..start + n], &mut up[2 * start..2 * (start + n)]);
+                start += n;
+                size = size % 40 + 1;
+            }
+            for i in 0..input.len() {
+                assert_eq!(up[2 * i].to_bits(), ((2.0 * sum(0, &x, i as isize)) as f32).to_bits(), "up even {i}");
+                assert_eq!(up[2 * i + 1].to_bits(), ((2.0 * sum(1, &x, i as isize)) as f32).to_bits(), "up odd {i}");
+            }
+            let (mut down, mut start, mut size) = (vec![0.0f32; 1000], 0, 7);
+            while start < down.len() {
+                let n = size.min(down.len() - start);
+                stage.downsample(&up[2 * start..2 * (start + n)], &mut down[start..start + n]);
+                start += n;
+                size = size % 40 + 1;
+            }
+            let xe = |n: isize| if n < 0 { 0.0 } else { up[2 * n as usize] as f64 };
+            let xo = |n: isize| if n < 0 { 0.0 } else { up[2 * n as usize + 1] as f64 };
+            for (i, d) in down.iter().enumerate() {
+                let want = (sum(0, &xe, i as isize) + sum(1, &xo, i as isize - 1)) as f32;
+                assert_eq!(d.to_bits(), want.to_bits(), "down {i}");
+            }
+        }
     }
 
     #[test]

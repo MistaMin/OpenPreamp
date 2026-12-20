@@ -1,0 +1,367 @@
+
+    AU Validation Tool
+    Version: 1.10.0 
+    Copyright 2003-2019, Apple Inc. All Rights Reserved.
+    Specify -h (-help) for command options
+
+--------------------------------------------------
+VALIDATING AUDIO UNIT: 'aufx' - 'QA26' - 'OPre'
+--------------------------------------------------
+Manufacturer String: OpenGrid
+AudioUnit Name: OpenPreamp QA26
+Component Version: 1.4.0 (0x10400)
+
+* * PASS
+--------------------------------------------------
+TESTING OPEN TIMES:
+COLD:
+Time to open AudioUnit:         2.343 ms
+WARM:
+Time to open AudioUnit:         0.049  ms
+This AudioUnit is a version 2 implementation.
+FIRST TIME:
+Time for initialization:        530.698 ms
+
+* * PASS
+--------------------------------------------------
+VERIFYING DEFAULT SCOPE FORMATS:
+Input Scope Bus Configuration:
+ Default Bus Count:1
+    Default Format: AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+    Has Channel Layouts: 0x650002 
+    Default Layout:
+	Tag=0x650002, Num Chan Descs=0
+
+Output Scope Bus Configuration:
+ Default Bus Count:1
+    Default Format: AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+    Has Channel Layouts: 0x650002 
+    Default Layout:
+	Tag=0x650002, Num Chan Descs=0
+
+* * PASS
+--------------------------------------------------
+VERIFYING REQUIRED PROPERTIES:
+
+* * PASS
+--------------------------------------------------
+VERIFYING RECOMMENDED PROPERTIES:
+  VERIFYING PROPERTY: Latency
+    PASS
+  VERIFYING PROPERTY: Tail Time
+    PASS
+  VERIFYING PROPERTY: Bypass Effect
+    PASS
+
+* * PASS
+--------------------------------------------------
+VERIFYING OPTIONAL PROPERTIES:
+
+* * PASS
+--------------------------------------------------
+VERIFYING SPECIAL PROPERTIES:
+
+VERIFYING CUSTOM UI
+Cocoa Views Available: 1
+  OpenPluginAUViewFactory_OpenPreamp_QA26_1_4_0
+    PASS
+
+VERIFYING CLASS INFO
+    PASS
+
+TESTING HOST CALLBACKS
+    PASS
+
+* * PASS
+--------------------------------------------------
+PUBLISHED PARAMETER INFO:
+
+# # # 24 Global Scope Parameters:
+Parameter ID:771791643
+Name: Preamp Type
+Parameter Type: Indexed
+Values: Minimum = Brit, Default = N-Type, Maximum = A-Type
+Flags: Values Have Strings, Readable, Writable 
+Parameter has Value Strings
+Num Strings = 5
+Value: 0,  String: Brit
+Value: 1,  String: N-Type
+Value: 2,  String: FSF
+Value: 3,  String: Off
+Value: 4,  String: A-Type
+  -parameter PASS
+
+Parameter ID:717628562
+Name: Preamp Pad
+Parameter Type: Indexed
+Values: Minimum = -20 dB, Default = Unity, Maximum = +10 dB
+Flags: Values Have Strings, Readable, Writable 
+Parameter has Value Strings
+Num Strings = 3
+Value: 0,  String: -20 dB
+Value: 1,  String: Unity
+Value: 2,  String: +10 dB
+  -parameter PASS
+
+Parameter ID:771381088
+Name: Preamp Gain
+Parameter Type: Decibels
+Values: Minimum = -12.0 dB, Default = 0.0 dB, Maximum = 24.0 dB
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:294585481
+Name: Preamp Bypass
+Parameter Type: Boolean
+Values: Minimum = Off, Default = Off, Maximum = On
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:973560936
+Name: Modeled Preamp
+Parameter Type: Boolean
+Values: Minimum = Off, Default = On, Maximum = On
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:873230368
+Name: Output Gain
+Parameter Type: Decibels
+Values: Minimum = -24.0 dB, Default = 0.0 dB, Maximum = 24.0 dB
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:936709708
+Name: Legacy 4x Oversampling
+Parameter Type: Boolean
+Values: Minimum = Off, Default = Off, Maximum = On
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:330200324
+Name: VU Source
+Parameter Type: Boolean
+Values: Minimum = Input, Default = Output, Maximum = Output
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:290493682
+Name: Right / Side Input Gain
+Parameter Type: Decibels
+Values: Minimum = -12.0 dB, Default = 0.0 dB, Maximum = 24.0 dB
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:1300337714
+Name: Right / Side Output Gain
+Parameter Type: Decibels
+Values: Minimum = -24.0 dB, Default = 0.0 dB, Maximum = 24.0 dB
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:1054643135
+Name: Mid / Side
+Parameter Type: Boolean
+Values: Minimum = Off, Default = Off, Maximum = On
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:462099667
+Name: High Pass
+Parameter Type: Hertz
+Values: Minimum = 20.0, Default = 20.0, Maximum = 20000.0
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:356364677
+Name: Low Pass
+Parameter Type: Hertz
+Values: Minimum = 20.0, Default = 20000.0, Maximum = 20000.0
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:376662928
+Name: Input Cuts
+Parameter Type: Boolean
+Values: Minimum = Off, Default = On, Maximum = On
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:273901469
+Name: Link L/R Gains
+Parameter Type: Boolean
+Values: Minimum = Off, Default = Off, Maximum = On
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:330410208
+Name: Mono Maker
+Parameter Type: Boolean
+Values: Minimum = Off, Default = Off, Maximum = On
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:258258747
+Name: Mono Maker Frequency
+Parameter Type: Hertz
+Values: Minimum = 20.0, Default = 20.0, Maximum = 500.0
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:1209101516
+Name: Meter Mode
+Parameter Type: Boolean
+Values: Minimum = Peak, Default = Peak, Maximum = RMS
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:2109248395
+Name: Circuit Engine
+Parameter Type: Boolean
+Values: Minimum = HQ, Default = HQ, Maximum = Circuit
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:1499042716
+Name: Preamp Oversampling
+Parameter Type: Indexed
+Values: Minimum = Legacy, Default = 2x, Maximum = 4x
+Flags: Values Have Strings, Readable, Writable 
+Parameter has Value Strings
+Num Strings = 4
+Value: 0,  String: Legacy
+Value: 1,  String: 1x
+Value: 2,  String: 2x
+Value: 3,  String: 4x
+  -parameter PASS
+
+Parameter ID:1652833657
+Name: Input / Output Gain Compensation
+Parameter Type: Boolean
+Values: Minimum = Off, Default = Off, Maximum = On
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:1209320035
+Name: Meter Type
+Parameter Type: Indexed
+Values: Minimum = Legacy, Default = VU, Maximum = Peak
+Flags: Values Have Strings, Readable, Writable 
+Parameter has Value Strings
+Num Strings = 11
+Value: 0,  String: Legacy
+Value: 1,  String: VU
+Value: 2,  String: RMS
+Value: 3,  String: K-12
+Value: 4,  String: K-14
+Value: 5,  String: K-20
+Value: 6,  String: DIN
+Value: 7,  String: Nordic
+Value: 8,  String: BBC
+Value: 9,  String: EBU
+Value: 10,  String: Peak
+  -parameter PASS
+
+Parameter ID:962573612
+Name: RMS +3
+Parameter Type: Boolean
+Values: Minimum = Off, Default = Off, Maximum = On
+Flags: Values Have Strings, Readable, Writable 
+  -parameter PASS
+
+Parameter ID:264765665
+Name: RMS Weighting
+Parameter Type: Indexed
+Values: Minimum = None, Default = None, Maximum = K
+Flags: Values Have Strings, Readable, Writable 
+Parameter has Value Strings
+Num Strings = 6
+Value: 0,  String: None
+Value: 1,  String: A
+Value: 2,  String: B
+Value: 3,  String: C
+Value: 4,  String: D
+Value: 5,  String: K
+  -parameter PASS
+
+Testing that parameters retain value across reset and initialization
+  PASS
+
+* * PASS
+--------------------------------------------------
+FORMAT TESTS:
+
+Reported Channel Capabilities (explicit):
+      [2, 2]  [1, 1]  
+
+Input/Output Channel Handling:
+1-1   1-2   1-4   1-5   1-6   1-7   1-8   2-2   2-4   2-5   2-6   2-7   2-8   4-4   4-5   5-5   6-6   7-7   8-8
+X                                         X                                                                       
+
+# # AudioChannelLayouts (1), Input Scope:
+ChannelLayout is Writable: T
+The Unit publishes the following Channel Layouts:
+  0x650002, 
+
+Is Audio Channel Layout Available:
+Mono    Stereo  Binau.  AU_4    Ambi.   AU_5    AU_5_0  AU_6    AU_6_0  AU_7_0  AU_7_0F AU_8    AU_5_1  AU_6_1  AU_7_1  AU_7_1F 
+        X                                                                                                                       
+
+Current Format:AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+Current Format Tag = 0x650002, New Format Tag = 0x650002, Successsful
+
+# # AudioChannelLayouts (1), Output Scope:
+ChannelLayout is Writable: T
+The Unit publishes the following Channel Layouts:
+  0x650002, 
+
+Is Audio Channel Layout Available:
+Mono    Stereo  Binau.  AU_4    Ambi.   AU_5    AU_5_0  AU_6    AU_6_0  AU_7_0  AU_7_0F AU_8    AU_5_1  AU_6_1  AU_7_1  AU_7_1F 
+        X                                                                                                                       
+
+Current Format:AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+Current Format Tag = 0x650002, New Format Tag = 0x650002, Successsful
+
+* * PASS
+--------------------------------------------------
+RENDER TESTS:
+
+Input Format: AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+Output Format: AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+Render Test at 512 frames
+Slicing Render Test at 64 frames
+  PASS
+
+
+Render Test at 64 frames, sample rate: 22050 Hz
+Render Test at 137 frames, sample rate: 96000 Hz
+Render Test at 4096 frames, sample rate: 48000 Hz
+Render Test at 4096 frames, sample rate: 192000 Hz
+Render Test at 4096 frames, sample rate: 11025 Hz
+Render Test at 512 frames, sample rate: 44100 Hz
+  PASS
+
+1 Channel Test:
+Render Test at 512 frames
+  PASS
+
+Checking connection semantics:
+Connection format:
+AudioStreamBasicDescription:  2 ch,  44100 Hz, Float32, deinterleaved
+  PASS
+
+Bad Max Frames - Render should fail
+  PASS
+
+Checking parameter setting
+Using AudioUnitSetParameter
+Using AudioUnitScheduleParameter
+  PASS
+
+Test MIDI
+  PASS
+
+* * PASS
+--------------------------------------------------
+AU VALIDATION SUCCEEDED.
+--------------------------------------------------

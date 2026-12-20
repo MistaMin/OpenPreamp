@@ -1,0 +1,2 @@
+OpenPlugin quick tier on the working tree: PASSED (2 passed, 0 failed, 0 skipped, 77 s)
+pass: T-LINT, T-CONF-QUICK
