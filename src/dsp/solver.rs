@@ -358,6 +358,114 @@ const CHORD_BELOW: f64 = 1e-3;
 const VT: f64 = 0.02585;
 const V_LIM: f64 = 0.95;
 
+/// Pre-resolved variable resistor for the transient fast path (`const_in_base && !dc`).
+#[derive(Clone, Copy)]
+struct FastVarRes {
+    res_idx: usize,
+    a: usize,
+    b: usize,
+    ka: i32,
+    kb: i32,
+}
+
+/// Pre-resolved saturating inductor for the transient fast path (`const_in_base && !dc`).
+#[derive(Clone, Copy)]
+struct FastSatInd {
+    ind_idx: usize,
+    a: usize,
+    b: usize,
+    ka: i32,
+    kb: i32,
+    ex: usize,
+    j_ex: u32,
+}
+
+/// Pre-resolved diode for the transient fast path.
+#[derive(Clone, Copy)]
+struct FastDio {
+    a: usize,
+    c: usize,
+    ka: i32,
+    kc: i32,
+    is: f64,
+    n: f64,
+    j_aa: u32,
+    j_ac: u32,
+    j_cc: u32,
+    j_ca: u32,
+}
+
+/// Pre-resolved transconductor for the transient fast path.
+#[derive(Clone, Copy)]
+struct FastGm {
+    p: usize,
+    n: usize,
+    kp: i32,
+    kn: i32,
+    knode: i32,
+    gm: f64,
+    imax: f64,
+    j_np: u32,
+    j_nn: u32,
+}
+
+/// Pre-resolved clamp leak for the transient fast path.
+#[derive(Clone, Copy)]
+struct FastLeak {
+    kn: i32,
+    vcl: f64,
+    k: f64,
+    j_nn: u32,
+}
+
+/// Pre-resolved buffer for the transient fast path.
+#[derive(Clone, Copy)]
+struct FastBuf {
+    p: usize,
+    n: usize,
+    kp: i32,
+    kn: i32,
+    ko: i32,
+    gain: f64,
+    vmax: f64,
+    g: f64,
+    j_oo: u32,
+    j_op: u32,
+    j_on: u32,
+}
+
+/// Pre-resolved BJT topology and Jacobian offsets (parallel to `Solver::bjts`).
+#[derive(Clone, Copy)]
+struct FastBjt {
+    b: usize,
+    c: usize,
+    e: usize,
+    kb: i32,
+    kc: i32,
+    ke: i32,
+    all_unknown: bool,
+    pol: f64,
+    neg_inv_va: f64,
+    j_cb: u32,
+    j_cc: u32,
+    j_ce: u32,
+    j_bb: u32,
+    j_bc: u32,
+    j_be: u32,
+    j_eb: u32,
+    j_ec: u32,
+    j_ee: u32,
+}
+
+#[inline(always)]
+fn jac_off(row: i32, col: i32, n: usize, col_pos: &[usize]) -> u32 {
+    if row >= 0 && col >= 0 {
+        (row as usize * n + col_pos[col as usize]) as u32
+    } else {
+        u32::MAX
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Solver {
     node_fixed: Vec<bool>,
@@ -446,16 +554,251 @@ pub struct Solver {
     gmin: f64,
     dc: bool,
     consecutive_fails: u32,
+    e_lim: f64,
+    var_res_idx: Vec<usize>,
+    sat_inds_idx: Vec<usize>,
+    fast_var_res: Vec<FastVarRes>,
+    fast_sat_inds: Vec<FastSatInd>,
+    fast_dios: Vec<FastDio>,
+    fast_gms: Vec<FastGm>,
+    fast_leaks: Vec<FastLeak>,
+    fast_bufs: Vec<FastBuf>,
+    fast_bjts: Vec<FastBjt>,
 }
+
+/// Below -1 V, `exp(u / VT) < 2^-54` so `(e - 1.0)` rounds to exact `-1.0` in IEEE-754 f64.
+const V_EXP_M1_EXACT: f64 = -1.0;
 
 #[inline]
 fn exp_lim(u: f64) -> (f64, f64) {
+    exp_lim_cached(u, (V_LIM / VT).exp())
+}
+
+#[inline(always)]
+fn exp_lim_cached(u: f64, e_lim: f64) -> (f64, f64) {
     if u < V_LIM {
         let e = (u / VT).exp();
         (e, e / VT)
     } else {
-        let e0 = (V_LIM / VT).exp();
-        (e0 * (1.0 + (u - V_LIM) / VT), e0 / VT)
+        (e_lim * (1.0 + (u - V_LIM) / VT), e_lim / VT)
+    }
+}
+
+/// Value-only `exp_lim` for callers that only consume `(e - 1.0)`.
+#[inline(always)]
+fn exp_lim_for_m1(u: f64, e_lim: f64) -> f64 {
+    if u < V_EXP_M1_EXACT {
+        0.0
+    } else if u < V_LIM {
+        (u / VT).exp()
+    } else {
+        e_lim * (1.0 + (u - V_LIM) / VT)
+    }
+}
+
+#[inline(always)]
+fn node_v(k: i32, node: usize, x: &[f64], node_val: &[f64]) -> f64 {
+    if k >= 0 { x[k as usize] } else { node_val[node] }
+}
+
+#[inline(always)]
+fn stamp_bjts_residual(bjts: &[Bjt], fast: &[FastBjt], x: &[f64], node_val: &[f64], f: &mut [f64], e_lim: f64, k_diff: f64) {
+    for (q, fb) in bjts.iter().zip(fast) {
+        let (vb, vc, ve) = if fb.all_unknown {
+            (x[fb.kb as usize], x[fb.kc as usize], x[fb.ke as usize])
+        } else {
+            (node_v(fb.kb, fb.b, x, node_val), node_v(fb.kc, fb.c, x, node_val), node_v(fb.ke, fb.e, x, node_val))
+        };
+        let vbe = fb.pol * (vb - ve);
+        let vbc = fb.pol * (vb - vc);
+        let ef = exp_lim_for_m1(vbe, e_lim);
+        let er = exp_lim_for_m1(vbc, e_lim);
+        let i_f = q.m.is * (ef - 1.0);
+        let i_r = q.m.is * (er - 1.0);
+        let mut e = 1.0 - vbc / q.m.va;
+        if e < 0.2 {
+            e = 0.2;
+        }
+        let ict = (i_f - i_r) * e;
+        let ic = ict - i_r / q.m.br;
+        let ib = i_f / q.m.bf + i_r / q.m.br;
+        if fb.all_unknown {
+            f[fb.kc as usize] += fb.pol * ic;
+            f[fb.kb as usize] += fb.pol * ib;
+            f[fb.ke as usize] += -fb.pol * (ic + ib);
+            if q.m.tf > 0.0 {
+                let iq = k_diff * (q.m.tf * i_f - q.q_prev) - q.iq_prev;
+                f[fb.kb as usize] += fb.pol * iq;
+                f[fb.ke as usize] += -fb.pol * iq;
+            }
+        } else {
+            if fb.kc >= 0 {
+                f[fb.kc as usize] += fb.pol * ic;
+            }
+            if fb.kb >= 0 {
+                f[fb.kb as usize] += fb.pol * ib;
+            }
+            if fb.ke >= 0 {
+                f[fb.ke as usize] += -fb.pol * (ic + ib);
+            }
+            if q.m.tf > 0.0 {
+                let iq = k_diff * (q.m.tf * i_f - q.q_prev) - q.iq_prev;
+                if fb.kb >= 0 {
+                    f[fb.kb as usize] += fb.pol * iq;
+                }
+                if fb.ke >= 0 {
+                    f[fb.ke as usize] += -fb.pol * iq;
+                }
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+#[inline(always)]
+fn stamp_bjts_full(bjts: &[Bjt], fast: &[FastBjt], x: &[f64], node_val: &[f64], f: &mut [f64], jac: &mut [f64], e_lim: f64, k_diff: f64) {
+    if !jac.len().is_power_of_two() {
+        return;
+    }
+    let jm = jac.len() - 1;
+    for (q, fb) in bjts.iter().zip(fast) {
+        let (vb, vc, ve) = if fb.all_unknown {
+            (x[fb.kb as usize], x[fb.kc as usize], x[fb.ke as usize])
+        } else {
+            (node_v(fb.kb, fb.b, x, node_val), node_v(fb.kc, fb.c, x, node_val), node_v(fb.ke, fb.e, x, node_val))
+        };
+        let vbe = fb.pol * (vb - ve);
+        let vbc = fb.pol * (vb - vc);
+        let (ef, def) = exp_lim_cached(vbe, e_lim);
+        let (er, der) = exp_lim_cached(vbc, e_lim);
+        let i_f = q.m.is * (ef - 1.0);
+        let i_r = q.m.is * (er - 1.0);
+        let gf = q.m.is * def;
+        let gr = q.m.is * der;
+        let mut e = 1.0 - vbc / q.m.va;
+        let mut d_e = fb.neg_inv_va;
+        if e < 0.2 {
+            e = 0.2;
+            d_e = 0.0;
+        }
+        let ict = (i_f - i_r) * e;
+        let dict_be = gf * e;
+        let dict_bc = -gr * e + (i_f - i_r) * d_e;
+        let ic = ict - i_r / q.m.br;
+        let ib = i_f / q.m.bf + i_r / q.m.br;
+        let dic_be = dict_be;
+        let dic_bc = dict_bc - gr / q.m.br;
+        let dib_be = gf / q.m.bf;
+        let dib_bc = gr / q.m.br;
+        let (dic_b, dic_c, dic_e) = (dic_be + dic_bc, -dic_bc, -dic_be);
+        let (dib_b, dib_c, dib_e) = (dib_be + dib_bc, -dib_bc, -dib_be);
+        if fb.all_unknown {
+            let (ub, uc, ue) = (fb.kb as usize, fb.kc as usize, fb.ke as usize);
+            f[uc] += fb.pol * ic;
+            f[ub] += fb.pol * ib;
+            f[ue] += -fb.pol * (ic + ib);
+            jac[fb.j_cb as usize & jm] += dic_b;
+            jac[fb.j_cc as usize & jm] += dic_c;
+            jac[fb.j_ce as usize & jm] += dic_e;
+            jac[fb.j_bb as usize & jm] += dib_b;
+            jac[fb.j_bc as usize & jm] += dib_c;
+            jac[fb.j_be as usize & jm] += dib_e;
+            jac[fb.j_eb as usize & jm] += -(dic_b + dib_b);
+            jac[fb.j_ec as usize & jm] += -(dic_c + dib_c);
+            jac[fb.j_ee as usize & jm] += -(dic_e + dib_e);
+            if q.m.tf > 0.0 {
+                let qd = q.m.tf * i_f;
+                let iq = k_diff * (qd - q.q_prev) - q.iq_prev;
+                let g = k_diff * q.m.tf * gf;
+                f[ub] += fb.pol * iq;
+                f[ue] += -fb.pol * iq;
+                jac[fb.j_bb as usize & jm] += g;
+                jac[fb.j_be as usize & jm] += -g;
+                jac[fb.j_eb as usize & jm] += -g;
+                jac[fb.j_ee as usize & jm] += g;
+            }
+        } else {
+            if fb.kc >= 0 {
+                f[fb.kc as usize] += fb.pol * ic;
+            }
+            if fb.kb >= 0 {
+                f[fb.kb as usize] += fb.pol * ib;
+            }
+            if fb.ke >= 0 {
+                f[fb.ke as usize] += -fb.pol * (ic + ib);
+            }
+            if fb.j_cb != u32::MAX {
+                jac[fb.j_cb as usize & jm] += dic_b;
+            }
+            if fb.j_cc != u32::MAX {
+                jac[fb.j_cc as usize & jm] += dic_c;
+            }
+            if fb.j_ce != u32::MAX {
+                jac[fb.j_ce as usize & jm] += dic_e;
+            }
+            if fb.j_bb != u32::MAX {
+                jac[fb.j_bb as usize & jm] += dib_b;
+            }
+            if fb.j_bc != u32::MAX {
+                jac[fb.j_bc as usize & jm] += dib_c;
+            }
+            if fb.j_be != u32::MAX {
+                jac[fb.j_be as usize & jm] += dib_e;
+            }
+            if fb.j_eb != u32::MAX {
+                jac[fb.j_eb as usize & jm] += -(dic_b + dib_b);
+            }
+            if fb.j_ec != u32::MAX {
+                jac[fb.j_ec as usize & jm] += -(dic_c + dib_c);
+            }
+            if fb.j_ee != u32::MAX {
+                jac[fb.j_ee as usize & jm] += -(dic_e + dib_e);
+            }
+            if q.m.tf > 0.0 {
+                let qd = q.m.tf * i_f;
+                let iq = k_diff * (qd - q.q_prev) - q.iq_prev;
+                let g = k_diff * q.m.tf * gf;
+                if fb.kb >= 0 {
+                    f[fb.kb as usize] += fb.pol * iq;
+                }
+                if fb.ke >= 0 {
+                    f[fb.ke as usize] += -fb.pol * iq;
+                }
+                if fb.j_bb != u32::MAX {
+                    jac[fb.j_bb as usize & jm] += g;
+                }
+                if fb.j_be != u32::MAX {
+                    jac[fb.j_be as usize & jm] += -g;
+                }
+                if fb.j_eb != u32::MAX {
+                    jac[fb.j_eb as usize & jm] += -g;
+                }
+                if fb.j_ee != u32::MAX {
+                    jac[fb.j_ee as usize & jm] += g;
+                }
+            }
+        }
+    }
+}
+
+#[inline(always)]
+fn stamp_var_res_fast(fast: &[FastVarRes], res: &[Res], x: &[f64], node_val: &[f64], f: &mut [f64]) {
+    for vr in fast {
+        let g = res[vr.res_idx].g;
+        if vr.ka >= 0 && vr.kb >= 0 {
+            let (ua, ub) = (vr.ka as usize, vr.kb as usize);
+            let i_ = g * (x[ua] - x[ub]);
+            f[ua] += i_;
+            f[ub] += -i_;
+        } else {
+            let i_ = g * (node_v(vr.ka, vr.a, x, node_val) - node_v(vr.kb, vr.b, x, node_val));
+            if vr.ka >= 0 {
+                f[vr.ka as usize] += i_;
+            }
+            if vr.kb >= 0 {
+                f[vr.kb as usize] += -i_;
+            }
+        }
     }
 }
 
@@ -467,18 +810,9 @@ fn flux(l: &Ind, i: f64) -> f64 {
     l.l_sat * i + (l.l0 - l.l_sat) * l.isat * (i / l.isat).tanh()
 }
 
-#[inline]
-fn flux_d(l: &Ind, i: f64) -> f64 {
-    if l.isat <= 0.0 {
-        return l.l0;
-    }
-    let t = (i / l.isat).tanh();
-    l.l_sat + (l.l0 - l.l_sat) * (1.0 - t * t)
-}
-
 impl Solver {
     pub fn new() -> Self {
-        Self { node_fixed: vec![true], node_val: vec![0.0], sr: 48000.0, h: 1e-5, gmin: 1e-12, use_prefix: true, ..Default::default() }
+        Self { node_fixed: vec![true], node_val: vec![0.0], sr: 48000.0, h: 1e-5, gmin: 1e-12, use_prefix: true, e_lim: (V_LIM / VT).exp(), ..Default::default() }
     }
 
     pub fn add_node(&mut self) -> usize {
@@ -610,7 +944,11 @@ impl Solver {
         for c in &mut self.caps {
             c.geq = 2.0 * c.c * sample_rate;
         }
+        self.e_lim = (V_LIM / VT).exp();
+        self.var_res_idx = self.res.iter().enumerate().filter(|(_, r)| r.var).map(|(i, _)| i).collect();
+        self.sat_inds_idx = self.inds.iter().enumerate().filter(|(_, l)| l.isat > 0.0).map(|(i, _)| i).collect();
         self.order_columns();
+        self.build_fast_stamps();
         self.x.fill(0.0);
 
         self.static_ok = false;
@@ -936,8 +1274,16 @@ impl Solver {
             self.add_jrc(l.ex, l.a, 1.0);
             self.add_jrc(l.ex, l.b, -1.0);
         } else {
-            self.f[l.ex] += flux(l, i) - l.phi_prev - self.h * (vab + l.v_prev);
-            self.add_jrr(l.ex, l.ex, flux_d(l, i));
+            let (phi, dphi) = if l.isat <= 0.0 {
+                (l.l0 * i, l.l0)
+            } else {
+                let t = (i / l.isat).tanh();
+                let phi = l.l_sat * i + (l.l0 - l.l_sat) * l.isat * t;
+                let dphi = if self.residual_only { 0.0 } else { l.l_sat + (l.l0 - l.l_sat) * (1.0 - t * t) };
+                (phi, dphi)
+            };
+            self.f[l.ex] += phi - l.phi_prev - self.h * (vab + l.v_prev);
+            self.add_jrr(l.ex, l.ex, dphi);
             if coupling {
                 self.add_jrc(l.ex, l.a, -self.h);
                 self.add_jrc(l.ex, l.b, self.h);
@@ -945,29 +1291,345 @@ impl Solver {
         }
     }
 
+    fn build_fast_stamps(&mut self) {
+        let n = self.n;
+        let idx = &self.idx;
+        let col_pos = &self.col_pos;
+        self.fast_var_res = self
+            .var_res_idx
+            .iter()
+            .map(|&res_idx| {
+                let r = self.res[res_idx];
+                FastVarRes { res_idx, a: r.a, b: r.b, ka: idx[r.a], kb: idx[r.b] }
+            })
+            .collect();
+        self.fast_sat_inds = self
+            .sat_inds_idx
+            .iter()
+            .map(|&ind_idx| {
+                let l = self.inds[ind_idx];
+                FastSatInd {
+                    ind_idx,
+                    a: l.a,
+                    b: l.b,
+                    ka: idx[l.a],
+                    kb: idx[l.b],
+                    ex: l.ex,
+                    j_ex: (l.ex * n + col_pos[l.ex]) as u32,
+                }
+            })
+            .collect();
+        self.fast_dios = self
+            .dios
+            .iter()
+            .map(|d| {
+                let (ka, kc) = (idx[d.a], idx[d.c]);
+                FastDio {
+                    a: d.a,
+                    c: d.c,
+                    ka,
+                    kc,
+                    is: d.is,
+                    n: d.n,
+                    j_aa: jac_off(ka, ka, n, col_pos),
+                    j_ac: jac_off(ka, kc, n, col_pos),
+                    j_cc: jac_off(kc, kc, n, col_pos),
+                    j_ca: jac_off(kc, ka, n, col_pos),
+                }
+            })
+            .collect();
+        self.fast_gms = self
+            .gms
+            .iter()
+            .map(|t| {
+                let (kp, kn, knode) = (idx[t.p], idx[t.n], idx[t.node]);
+                FastGm {
+                    p: t.p,
+                    n: t.n,
+                    kp,
+                    kn,
+                    knode,
+                    gm: t.gm,
+                    imax: t.imax,
+                    j_np: jac_off(knode, kp, n, col_pos),
+                    j_nn: jac_off(knode, kn, n, col_pos),
+                }
+            })
+            .collect();
+        self.fast_leaks = self
+            .leaks
+            .iter()
+            .map(|l| {
+                let kn = idx[l.node];
+                FastLeak { kn, vcl: l.vcl, k: l.k, j_nn: jac_off(kn, kn, n, col_pos) }
+            })
+            .collect();
+        self.fast_bufs = self
+            .bufs
+            .iter()
+            .map(|b| {
+                let (kp, kn, ko) = (idx[b.p], idx[b.n], idx[b.out]);
+                FastBuf {
+                    p: b.p,
+                    n: b.n,
+                    kp,
+                    kn,
+                    ko,
+                    gain: b.gain,
+                    vmax: b.vmax,
+                    g: b.g,
+                    j_oo: jac_off(ko, ko, n, col_pos),
+                    j_op: jac_off(ko, kp, n, col_pos),
+                    j_on: jac_off(ko, kn, n, col_pos),
+                }
+            })
+            .collect();
+        self.fast_bjts = self
+            .bjts
+            .iter()
+            .map(|q| {
+                let (kb, kc, ke) = (idx[q.b], idx[q.c], idx[q.e]);
+                FastBjt {
+                    b: q.b,
+                    c: q.c,
+                    e: q.e,
+                    kb,
+                    kc,
+                    ke,
+                    all_unknown: kb >= 0 && kc >= 0 && ke >= 0,
+                    pol: if q.m.pnp { -1.0 } else { 1.0 },
+                    neg_inv_va: -1.0 / q.m.va,
+                    j_cb: jac_off(kc, kb, n, col_pos),
+                    j_cc: jac_off(kc, kc, n, col_pos),
+                    j_ce: jac_off(kc, ke, n, col_pos),
+                    j_bb: jac_off(kb, kb, n, col_pos),
+                    j_bc: jac_off(kb, kc, n, col_pos),
+                    j_be: jac_off(kb, ke, n, col_pos),
+                    j_eb: jac_off(ke, kb, n, col_pos),
+                    j_ec: jac_off(ke, kc, n, col_pos),
+                    j_ee: jac_off(ke, ke, n, col_pos),
+                }
+            })
+            .collect();
+    }
+
+    #[inline(always)]
     fn stamp_nonlinear(&mut self) {
-        for i in 0..self.res.len() {
-            let r = self.res[i];
-            if r.var {
-                let i_ = r.g * (self.v(r.a) - self.v(r.b));
-                if self.const_in_base {
-                    // its conductance changes with a control only
-                    self.add_f(r.a, i_);
-                    self.add_f(r.b, -i_);
-                } else {
-                    self.branch(r.a, r.b, i_, r.g);
+        if self.fast_ok && self.const_in_base && !self.dc && self.jac.len().is_power_of_two() {
+            if self.residual_only {
+                self.stamp_nonlinear_fast_residual();
+            } else {
+                self.stamp_nonlinear_fast_full();
+            }
+        } else {
+            self.stamp_nonlinear_cold();
+        }
+    }
+
+    #[inline(never)]
+    fn stamp_nonlinear_fast_residual(&mut self) {
+        let h = self.h;
+        let sr = self.sr;
+        let e_lim = self.e_lim;
+        let res = &self.res;
+        let inds = &self.inds;
+        let x = &self.x;
+        let node_val = &self.node_val;
+        let f = &mut self.f;
+
+        stamp_var_res_fast(&self.fast_var_res, res, x, node_val, f);
+        for fi in &self.fast_sat_inds {
+            let l = &inds[fi.ind_idx];
+            let i = x[fi.ex];
+            let vab = node_v(fi.ka, fi.a, x, node_val) - node_v(fi.kb, fi.b, x, node_val);
+            if fi.ka >= 0 {
+                f[fi.ka as usize] += i;
+            }
+            if fi.kb >= 0 {
+                f[fi.kb as usize] += -i;
+            }
+            let t = (i / l.isat).tanh();
+            let phi = l.l_sat * i + (l.l0 - l.l_sat) * l.isat * t;
+            f[fi.ex] += phi - l.phi_prev - h * (vab + l.v_prev);
+        }
+        for d in &self.fast_dios {
+            let u = (node_v(d.ka, d.a, x, node_val) - node_v(d.kc, d.c, x, node_val)) / d.n;
+            let e = exp_lim_for_m1(u, e_lim);
+            let cur = d.is * (e - 1.0);
+            if d.ka >= 0 {
+                f[d.ka as usize] += cur;
+            }
+            if d.kc >= 0 {
+                f[d.kc as usize] += -cur;
+            }
+        }
+        for t in &self.fast_gms {
+            if t.knode >= 0 {
+                let vd = node_v(t.kp, t.p, x, node_val) - node_v(t.kn, t.n, x, node_val);
+                let cur = t.imax * (t.gm * vd / t.imax).tanh();
+                f[t.knode as usize] += -cur;
+            }
+        }
+        for l in &self.fast_leaks {
+            if l.kn >= 0 {
+                let u = l.kn as usize;
+                let vn = x[u];
+                let xx = vn / l.vcl;
+                let x2 = xx * xx;
+                let x4 = x2 * x2;
+                let x8 = x4 * x4;
+                let x16 = x8 * x8;
+                f[u] += l.k * vn * x16;
+            }
+        }
+        for b in &self.fast_bufs {
+            if b.ko >= 0 {
+                let uo = b.ko as usize;
+                let vd = node_v(b.kp, b.p, x, node_val) - node_v(b.kn, b.n, x, node_val);
+                let xx = b.gain * vd / b.vmax;
+                let x2 = xx * xx;
+                let x4 = x2 * x2;
+                let u = 1.0 + x4 * x4;
+                let ui = 1.0 / u.sqrt().sqrt().sqrt();
+                let cur = (b.vmax * xx * ui - x[uo]) * b.g;
+                f[uo] += -cur;
+            }
+        }
+        if !self.fast_bjts.is_empty() {
+            stamp_bjts_residual(&self.bjts, &self.fast_bjts, x, node_val, f, e_lim, 2.0 * sr);
+        }
+    }
+
+    #[inline(never)]
+    fn stamp_nonlinear_fast_full(&mut self) {
+        let h = self.h;
+        let sr = self.sr;
+        let e_lim = self.e_lim;
+        let res = &self.res;
+        let inds = &self.inds;
+        let x = &self.x;
+        let node_val = &self.node_val;
+        let f = &mut self.f;
+        let jac = &mut self.jac;
+        let jm = jac.len() - 1;
+
+        stamp_var_res_fast(&self.fast_var_res, res, x, node_val, f);
+        for fi in &self.fast_sat_inds {
+            let l = &inds[fi.ind_idx];
+            let i = x[fi.ex];
+            let vab = node_v(fi.ka, fi.a, x, node_val) - node_v(fi.kb, fi.b, x, node_val);
+            if fi.ka >= 0 {
+                f[fi.ka as usize] += i;
+            }
+            if fi.kb >= 0 {
+                f[fi.kb as usize] += -i;
+            }
+            let t = (i / l.isat).tanh();
+            let phi = l.l_sat * i + (l.l0 - l.l_sat) * l.isat * t;
+            let dphi = l.l_sat + (l.l0 - l.l_sat) * (1.0 - t * t);
+            f[fi.ex] += phi - l.phi_prev - h * (vab + l.v_prev);
+            jac[fi.j_ex as usize & jm] += dphi;
+        }
+        for d in &self.fast_dios {
+            let u = (node_v(d.ka, d.a, x, node_val) - node_v(d.kc, d.c, x, node_val)) / d.n;
+            let (e, de) = exp_lim_cached(u, e_lim);
+            let cur = d.is * (e - 1.0);
+            let g = d.is * de / d.n;
+            if d.ka >= 0 {
+                f[d.ka as usize] += cur;
+            }
+            if d.kc >= 0 {
+                f[d.kc as usize] += -cur;
+            }
+            if d.j_aa != u32::MAX {
+                jac[d.j_aa as usize & jm] += g;
+            }
+            if d.j_ac != u32::MAX {
+                jac[d.j_ac as usize & jm] += -g;
+            }
+            if d.j_cc != u32::MAX {
+                jac[d.j_cc as usize & jm] += g;
+            }
+            if d.j_ca != u32::MAX {
+                jac[d.j_ca as usize & jm] += -g;
+            }
+        }
+        for t in &self.fast_gms {
+            if t.knode >= 0 {
+                let vd = node_v(t.kp, t.p, x, node_val) - node_v(t.kn, t.n, x, node_val);
+                let th = (t.gm * vd / t.imax).tanh();
+                let cur = t.imax * th;
+                let g = t.gm * (1.0 - th * th);
+                f[t.knode as usize] += -cur;
+                if t.j_np != u32::MAX {
+                    jac[t.j_np as usize & jm] += -g;
+                }
+                if t.j_nn != u32::MAX {
+                    jac[t.j_nn as usize & jm] += g;
                 }
             }
         }
-        for i in 0..self.inds.len() {
-            let l = self.inds[i];
-            if l.isat > 0.0 {
-                self.stamp_ind(&l);
+        for l in &self.fast_leaks {
+            if l.kn >= 0 {
+                let u = l.kn as usize;
+                let vn = x[u];
+                let xx = vn / l.vcl;
+                let x2 = xx * xx;
+                let x4 = x2 * x2;
+                let x8 = x4 * x4;
+                let x16 = x8 * x8;
+                f[u] += l.k * vn * x16;
+                jac[l.j_nn as usize & jm] += 17.0 * l.k * x16;
             }
+        }
+        for b in &self.fast_bufs {
+            if b.ko >= 0 {
+                let uo = b.ko as usize;
+                let vd = node_v(b.kp, b.p, x, node_val) - node_v(b.kn, b.n, x, node_val);
+                let xx = b.gain * vd / b.vmax;
+                let x2 = xx * xx;
+                let x4 = x2 * x2;
+                let u = 1.0 + x4 * x4;
+                let ui = 1.0 / u.sqrt().sqrt().sqrt();
+                let dv = b.gain * ui / u;
+                let cur = (b.vmax * xx * ui - x[uo]) * b.g;
+                f[uo] += -cur;
+                jac[b.j_oo as usize & jm] += b.g;
+                if b.j_op != u32::MAX {
+                    jac[b.j_op as usize & jm] += -dv * b.g;
+                }
+                if b.j_on != u32::MAX {
+                    jac[b.j_on as usize & jm] += dv * b.g;
+                }
+            }
+        }
+        if !self.fast_bjts.is_empty() {
+            stamp_bjts_full(&self.bjts, &self.fast_bjts, x, node_val, f, jac, e_lim, 2.0 * sr);
+        }
+    }
+
+    /// Fallback for DC operating-point solves and `order_columns` before `fast_ok` is set.
+    #[cold]
+    #[inline(never)]
+    fn stamp_nonlinear_cold(&mut self) {
+        let e_lim = self.e_lim;
+        for k in 0..self.var_res_idx.len() {
+            let r = self.res[self.var_res_idx[k]];
+            let i_ = r.g * (self.v(r.a) - self.v(r.b));
+            if self.const_in_base {
+                self.add_f(r.a, i_);
+                self.add_f(r.b, -i_);
+            } else {
+                self.branch(r.a, r.b, i_, r.g);
+            }
+        }
+        for k in 0..self.sat_inds_idx.len() {
+            let l = self.inds[self.sat_inds_idx[k]];
+            self.stamp_ind(&l);
         }
         for i in 0..self.dios.len() {
             let d = self.dios[i];
-            let (e, de) = exp_lim((self.v(d.a) - self.v(d.c)) / d.n);
+            let (e, de) = exp_lim_cached((self.v(d.a) - self.v(d.c)) / d.n, e_lim);
             self.branch(d.a, d.c, d.is * (e - 1.0), d.is * de / d.n);
         }
         for i in 0..self.gms.len() {
@@ -992,7 +1654,6 @@ impl Solver {
             self.add_j(l.node, l.node, 17.0 * l.k * x16);
         }
         for i in 0..self.bufs.len() {
-            // Sharp-knee limiter x / (1 + x^8)^(1/8) with a continuous derivative.
             let b = self.bufs[i];
             let vd = self.v(b.p) - self.v(b.n);
             let xx = b.gain * vd / b.vmax;
@@ -1014,8 +1675,8 @@ impl Solver {
             let (vb, vc, ve) = (self.v(q.b), self.v(q.c), self.v(q.e));
             let vbe = pol * (vb - ve);
             let vbc = pol * (vb - vc);
-            let (ef, def) = exp_lim(vbe);
-            let (er, der) = exp_lim(vbc);
+            let (ef, def) = exp_lim_cached(vbe, e_lim);
+            let (er, der) = exp_lim_cached(vbc, e_lim);
             let i_f = q.m.is * (ef - 1.0);
             let i_r = q.m.is * (er - 1.0);
             let gf = q.m.is * def;
@@ -1050,7 +1711,6 @@ impl Solver {
             self.add_j(q.e, q.c, -(dic_c + dib_c));
             self.add_j(q.e, q.e, -(dic_e + dib_e));
             if q.m.tf > 0.0 && !self.dc {
-                // diffusion charge qd = tf * If(vbe), trapezoidal, base -> emitter
                 let k = 2.0 * self.sr;
                 let qd = q.m.tf * i_f;
                 let iq = k * (qd - q.q_prev) - q.iq_prev;
