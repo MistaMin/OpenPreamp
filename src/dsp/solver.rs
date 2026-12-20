@@ -251,6 +251,26 @@ fn solve_kept(jac: &[f64], rhs: &mut [f64], sol: &mut [f64], f: &[f64], cols: &[
     back_substitute(jac, rhs, sol, cols, nzk)
 }
 
+#[allow(clippy::too_many_arguments)]
+fn solve_kept_pair(ja: &[f64], ra: &mut [f64], sa: &mut [f64], fa: &[f64], ka: &[f64], jb: &[f64], rb: &mut [f64], sb: &mut [f64], fb: &[f64], kb: &[f64], cols: &[PCol], nzk: &[u32], els: &[PEl]) -> bool {
+    if !ja.len().is_power_of_two() || !ra.len().is_power_of_two() || !sa.len().is_power_of_two() || ja.len() != jb.len() || ra.len() != rb.len() || sa.len() != sb.len() {
+        return false;
+    }
+    let rm = ra.len() - 1;
+    for (r, f) in ra.iter_mut().zip(fa) { *r = -f; }
+    for (r, f) in rb.iter_mut().zip(fb) { *r = -f; }
+    for col in cols {
+        let run = col.el0 as usize..col.el1 as usize;
+        let (Some(el), Some(ka), Some(kb)) = (els.get(run.clone()), ka.get(run.clone()), kb.get(run)) else { return false };
+        let (a, b) = (ra[col.prow as usize & rm], rb[col.prow as usize & rm]);
+        for ((e, ma), mb) in el.iter().zip(ka).zip(kb) {
+            ra[e.rrow as usize & rm] -= ma * a;
+            rb[e.rrow as usize & rm] -= mb * b;
+        }
+    }
+    back_substitute(ja, ra, sa, cols, nzk) && back_substitute(jb, rb, sb, cols, nzk)
+}
+
 /// [`solve_frozen`] for two systems of one structure (the two channels of a stereo pair): every
 /// operation is done for A, then for B. Each system gets exactly the arithmetic it gets alone; the
 /// two chains of dependent steps overlap in the processor. False when either meets a bad pivot.
@@ -423,7 +443,8 @@ pub struct Solver {
     const_in_base: bool,
     use_prefix: bool,
     /// The generated straight-line solve written for the present frozen plan, if there is one.
-    kernel: Option<kernels::SolvePair>,
+    kernel: Option<&'static kernels::Kernel>,
+    plan_id: u64,
     /// Positions of `jac` an iteration writes (a state-dependent stamp or the elimination of the
     /// columns after `nconst`), and how many of them.
     live: Vec<usize>,
@@ -1364,7 +1385,11 @@ impl Solver {
     /// Fast path: pivot sequence and fill pattern frozen by `build_symbolic`. Returns false when a
     /// pivot has become unacceptably small.
     fn solve_static(&mut self) -> bool {
-        if !solve_frozen(&mut self.jac, &mut self.rhs, &mut self.sol, &self.f, &self.p_cols, &self.p_nz, &self.p_els, &mut self.kept, self.nconst) {
+        let solved = match self.kernel {
+            Some(k) => (k.solve_single)(&mut self.jac, &mut self.rhs, &mut self.sol, &self.f, &mut self.kept),
+            None => solve_frozen(&mut self.jac, &mut self.rhs, &mut self.sol, &self.f, &self.p_cols, &self.p_nz, &self.p_els, &mut self.kept, self.nconst),
+        };
+        if !solved {
             return false;
         }
         self.factored = true;
@@ -1487,6 +1512,7 @@ impl Solver {
         self.live.clear();
         self.live.resize(n * n, 0);
         self.kernel = None;
+        self.plan_id = 0;
         self.nconst = 0;
         if self.use_prefix && self.inv_pos.len() == n {
             while self.nconst < n && self.const_var[self.inv_pos[self.nconst]] && self.const_row[self.rp_s[self.nconst]] {
@@ -1496,9 +1522,12 @@ impl Solver {
         self.const_stale = true;
         if let (Some(nz_end), Some(el_end)) = (self.p_cols.last().map(|c| c.nz1 as usize), self.p_cols.last().map(|c| c.el1 as usize)) {
             let col = |c: &PCol| [c.piv, c.prow, c.prow_off, c.c, c.nz0, c.nz1, c.el0, c.el1];
-            self.kernel = kernels::ALL.iter().find(|k| {
+            if let Some((index, k)) = kernels::ALL.iter().enumerate().find(|(_, k)| {
                 n == k.n && self.nconst == k.nconst && self.p_cols.iter().map(col).eq(k.cols.iter().copied()) && self.p_nz.get(..nz_end) == Some(k.nz) && self.p_els.get(..el_end).is_some_and(|e| e.iter().map(|e| [e.row_off, e.rrow]).eq(k.els.iter().copied()))
-            }).map(|k| k.solve_pair);
+            }) {
+                self.kernel = Some(k);
+                self.plan_id = index as u64 + 1;
+            }
         }
         self.pattern_scratch = pt;
         self.static_ok = true;
@@ -1698,7 +1727,11 @@ impl Solver {
     }
 
     fn solve_chord(&mut self) -> bool {
-        if !solve_kept(&self.jac, &mut self.rhs, &mut self.sol, &self.f, &self.p_cols, &self.p_nz, &self.p_els, &self.kept) {
+        let solved = match self.kernel {
+            Some(k) => (k.solve_chord_single)(&self.jac, &mut self.rhs, &mut self.sol, &self.f, &self.kept),
+            None => solve_kept(&self.jac, &mut self.rhs, &mut self.sol, &self.f, &self.p_cols, &self.p_nz, &self.p_els, &self.kept),
+        };
+        if !solved {
             return false;
         }
         self.take_solution();
@@ -1749,14 +1782,27 @@ impl Solver {
         (a.last_step, b.last_step) = (f64::INFINITY, f64::INFINITY);
         for _ in 0..max_it {
             let (mut solved_a, mut solved_b) = (false, false);
-            let together = sa == State::Running && sb == State::Running && !a.chord_ready() && !b.chord_ready() && a.static_ok && b.static_ok && a.n == b.n && a.nconst == b.nconst && a.rp_s == b.rp_s;
-            if together {
+            let same_plan = a.static_ok && b.static_ok && if a.plan_id != 0 && b.plan_id != 0 { a.plan_id == b.plan_id } else { a.n == b.n && a.nconst == b.nconst && a.rp_s == b.rp_s };
+            let together = sa == State::Running && sb == State::Running && same_plan;
+            if together && a.chord_ready() && b.chord_ready() {
+                a.assemble_chord();
+                b.assemble_chord();
+                let solved = match a.kernel {
+                    Some(k) if a.plan_id == b.plan_id => (k.solve_chord_pair)(&a.jac, &mut a.rhs, &mut a.sol, &a.f, &a.kept, &b.jac, &mut b.rhs, &mut b.sol, &b.f, &b.kept),
+                    _ => solve_kept_pair(&a.jac, &mut a.rhs, &mut a.sol, &a.f, &a.kept, &b.jac, &mut b.rhs, &mut b.sol, &b.f, &b.kept, &a.p_cols, &a.p_nz, &a.p_els),
+                };
+                if solved {
+                    a.take_solution();
+                    b.take_solution();
+                    (solved_a, solved_b) = (true, true);
+                }
+            } else if together && !a.chord_ready() && !b.chord_ready() {
                 a.assemble_current(true);
                 b.assemble_current(true);
                 // Both are on one plan (`rp_s` and `nconst` are equal), so one kernel serves both.
                 let solved = match a.kernel {
-                    Some(solve_pair) => solve_pair(&mut a.jac, &mut a.rhs, &mut a.sol, &a.f, &mut a.kept, &mut b.jac, &mut b.rhs, &mut b.sol, &b.f, &mut b.kept),
-                    None => solve_frozen_pair(&mut a.jac, &mut a.rhs, &mut a.sol, &a.f, &mut a.kept, &mut b.jac, &mut b.rhs, &mut b.sol, &b.f, &mut b.kept, &a.p_cols, &a.p_nz, &a.p_els, a.nconst),
+                    Some(k) if a.plan_id == b.plan_id => (k.solve_pair)(&mut a.jac, &mut a.rhs, &mut a.sol, &a.f, &mut a.kept, &mut b.jac, &mut b.rhs, &mut b.sol, &b.f, &mut b.kept),
+                    _ => solve_frozen_pair(&mut a.jac, &mut a.rhs, &mut a.sol, &a.f, &mut a.kept, &mut b.jac, &mut b.rhs, &mut b.sol, &b.f, &mut b.kept, &a.p_cols, &a.p_nz, &a.p_els, a.nconst),
                 };
                 if solved {
                     (a.factored, b.factored) = (true, true);
@@ -1796,6 +1842,71 @@ impl Solver {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generated_kernels_match_generic_solves() {
+        fn same(a: &[f64], b: &[f64]) {
+            assert!(a.iter().map(|x| x.to_bits()).eq(b.iter().map(|x| x.to_bits())));
+        }
+        for k in &kernels::ALL {
+            let cols: Vec<PCol> = k.cols.iter().map(|c| PCol { piv: c[0], prow: c[1], prow_off: c[2], c: c[3], nz0: c[4], nz1: c[5], el0: c[6], el1: c[7] }).collect();
+            let els: Vec<PEl> = k.els.iter().map(|e| PEl { row_off: e[0], rrow: e[1] }).collect();
+            let mut j: Vec<f64> = (0..(k.n * k.n).next_power_of_two()).map(|i| (i % 23) as f64 * 0.0001).collect();
+            for col in &cols { j[col.piv as usize] = 4.0; }
+            let f: Vec<f64> = (0..k.n).map(|i| i as f64 * 0.01 - 0.2).collect();
+            let len = k.n.next_power_of_two();
+            let (mut reference_j, mut generated_j) = (j.clone(), j.clone());
+            let (mut rr, mut rg, mut sr, mut sg) = (vec![0.0; len], vec![0.0; len], vec![0.0; len], vec![0.0; len]);
+            let (mut kr, mut kg) = (vec![0.001; k.n * k.n], vec![0.001; k.n * k.n]);
+            assert!(solve_frozen(&mut reference_j, &mut rr, &mut sr, &f, &cols, k.nz, &els, &mut kr, k.nconst));
+            assert!((k.solve_single)(&mut generated_j, &mut rg, &mut sg, &f, &mut kg));
+            same(&reference_j, &generated_j);
+            same(&rr, &rg);
+            same(&sr, &sg);
+            same(&kr, &kg);
+            let (mut j1, mut j2) = (j.clone(), j.clone());
+            let (mut r1, mut r2, mut s1, mut s2) = (vec![0.0; len], vec![0.0; len], vec![0.0; len], vec![0.0; len]);
+            let (mut k1, mut k2) = (vec![0.001; k.n * k.n], vec![0.001; k.n * k.n]);
+            assert!((k.solve_pair)(&mut j1, &mut r1, &mut s1, &f, &mut k1, &mut j2, &mut r2, &mut s2, &f, &mut k2));
+            for (j, r, s, kept) in [(&j1, &r1, &s1, &k1), (&j2, &r2, &s2, &k2)] {
+                same(j, &reference_j); same(r, &rr); same(s, &sr); same(kept, &kr);
+            }
+            assert!(solve_kept(&reference_j, &mut rr, &mut sr, &f, &cols, k.nz, &els, &kr));
+            assert!((k.solve_chord_single)(&generated_j, &mut rg, &mut sg, &f, &kg));
+            same(&rg, &rr); same(&sg, &sr);
+            assert!((k.solve_chord_pair)(&j1, &mut r1, &mut s1, &f, &k1, &j2, &mut r2, &mut s2, &f, &k2));
+            for (r, s) in [(&r1, &s1), (&r2, &s2)] { same(r, &rr); same(s, &sr); }
+        }
+    }
+
+    #[test]
+    #[ignore]
+    fn print_all_kernel_plans() {
+        use super::super::circuits::{AType, Brit, Circuit, Fsf, NType};
+        fn collect<C: Circuit + Default>(name: &str) {
+            let mut plans = std::collections::BTreeSet::new();
+            for rate in [44100.0, 48000.0, 88200.0, 96000.0, 176400.0, 192000.0, 352800.0, 384000.0, 705600.0, 768000.0] {
+                let mut c = C::default();
+                assert!(c.prepare(rate));
+                c.restore_dc_at(rate);
+                plans.insert(c.solver().kernel_plan());
+                let mut last = c.solver().rp_s.clone();
+                for i in 0..4000 {
+                    let amp = if i < 2000 { 0.3 } else { 4.0 };
+                    c.process(amp * (i as f64 * 0.13).sin());
+                    if c.solver().rp_s != last {
+                        last.clone_from(&c.solver().rp_s);
+                        plans.insert(c.solver().kernel_plan());
+                    }
+                }
+            }
+            for plan in plans { println!("PLAN {name} {plan}"); }
+        }
+        collect::<NType>("N-Type");
+        collect::<Brit>("Brit");
+        collect::<Fsf>("FSF");
+        collect::<AType>("A-Type");
+    }
 
     /// A diode between two RC ladders: sparse enough that most of the matrix is not `live`.
     fn ladder() -> (Solver, usize, usize) {
