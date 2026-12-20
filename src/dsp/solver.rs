@@ -427,6 +427,7 @@ pub struct Solver {
     /// Positions of `jac` an iteration writes (a state-dependent stamp or the elimination of the
     /// columns after `nconst`), and how many of them.
     live: Vec<usize>,
+    base_live: Vec<f64>,
     live_n: usize,
     /// End of each row's run in `lin_entries` (they are stored row by row).
     lin_row_end: Vec<usize>,
@@ -1086,8 +1087,8 @@ impl Solver {
             self.jac.copy_from_slice(&self.jac_const);
             self.base_loaded = false;
         } else if self.base_loaded {
-            for &i in &self.live[..self.live_n] {
-                self.jac[i] = self.base[i];
+            for (&i, &value) in self.live[..self.live_n].iter().zip(&self.base_live) {
+                self.jac[i] = value;
             }
         } else {
             self.jac.copy_from_slice(&self.base);
@@ -1177,6 +1178,7 @@ impl Solver {
         for (i, _) in written.iter().enumerate().filter(|(_, &on)| on) {
             if let Some(slot) = self.live.get_mut(self.live_n) {
                 *slot = i;
+                self.base_live[self.live_n] = self.base[i];
                 self.live_n += 1;
             }
         }
@@ -1189,6 +1191,7 @@ impl Solver {
     /// first time (from `prepare`); later calls reuse the buffers.
     fn build_linear(&mut self) {
         let n = self.n;
+        self.base_live.resize(n * n, 0.0);
         self.dc = false;
         self.gmin = 1e-12;
         self.f.fill(0.0);
