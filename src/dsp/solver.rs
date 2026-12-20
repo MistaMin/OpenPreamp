@@ -905,6 +905,9 @@ impl Solver {
 
     /// Finish construction: allocate, solve the DC operating point, initialise reactive state.
     pub fn prepare(&mut self, sample_rate: f64) -> bool {
+        // Re-probing must not use fast offsets cached from the previous prepared topology.
+        self.static_ok = false;
+        self.fast_ok = false;
         self.h = 0.5 / sample_rate;
         let nn = self.node_fixed.len();
         self.idx = vec![-1; nn];
@@ -951,8 +954,6 @@ impl Solver {
         self.build_fast_stamps();
         self.x.fill(0.0);
 
-        self.static_ok = false;
-        self.fast_ok = false;
         let mut ok = true;
         self.dc = true;
         for gm in [1e-3, 1e-5, 1e-7, 1e-9, 1e-12] {
@@ -2455,7 +2456,10 @@ impl Solver {
 
 #[cfg(test)]
 mod tests {
+    extern crate self as openpreamp;
+
     use super::*;
+    use openpreamp::dsp::solver::Solver as PublicSolver;
 
     /// A diode between two RC ladders: sparse enough that most of the matrix is not `live`.
     fn ladder() -> (Solver, usize, usize) {
@@ -2533,6 +2537,69 @@ mod tests {
             b.step();
             Solver::step_pair(&mut pa, &mut pb);
             assert_eq!((a.voltage(out).to_bits(), b.voltage(out).to_bits()), (pa.voltage(out).to_bits(), pb.voltage(out).to_bits()), "sample {i}");
+        }
+    }
+
+    fn public_ladder() -> (PublicSolver, usize, usize) {
+        let mut s = PublicSolver::new();
+        let vin = s.add_fixed_node(0.0);
+        let nodes: Vec<usize> = (0..6).map(|_| s.add_node()).collect();
+        s.add_r(vin, nodes[0], 1000.0, false);
+        for (i, w) in nodes.windows(2).enumerate() {
+            if i == 2 {
+                s.add_diode(w[0], w[1], 1e-14, 1.0);
+            } else {
+                s.add_r(w[0], w[1], 2200.0, false);
+            }
+        }
+        for &n in &nodes {
+            s.add_c(n, 0, 1e-8);
+            s.add_r(n, 0, 100_000.0, false);
+        }
+        (s, vin, nodes[5])
+    }
+
+    #[test]
+    fn reprepare_matches_a_fresh_public_solver_bit_for_bit() {
+        for (first_rate, second_rate) in [(48000.0, 48000.0), (48000.0, 96000.0), (96000.0, 48000.0)] {
+            let (mut repeated, vin, out) = public_ladder();
+            let (mut fresh, fresh_vin, fresh_out) = public_ladder();
+            assert!(repeated.prepare(first_rate));
+            assert!(repeated.prepare(second_rate));
+            assert!(fresh.prepare(second_rate));
+            for i in 0..1000 {
+                let v = 3.0 * (i as f64 * 0.05).sin();
+                repeated.set_fixed(vin, v);
+                fresh.set_fixed(fresh_vin, v);
+                repeated.step();
+                fresh.step();
+                assert_eq!(
+                    repeated.voltage(out).to_bits(),
+                    fresh.voltage(fresh_out).to_bits(),
+                    "{first_rate} -> {second_rate}, sample {i}: {:?} != {:?}",
+                    repeated.voltage(out),
+                    fresh.voltage(fresh_out)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn topology_addition_then_reprepare_matches_a_fresh_public_solver() {
+        let (mut changed, vin, out) = public_ladder();
+        let (mut fresh, fresh_vin, fresh_out) = public_ladder();
+        assert!(changed.prepare(48000.0));
+        changed.add_r(vin, out, 47_000.0, true);
+        fresh.add_r(fresh_vin, fresh_out, 47_000.0, true);
+        assert!(changed.prepare(96000.0));
+        assert!(fresh.prepare(96000.0));
+        for i in 0..1000 {
+            let v = 3.0 * (i as f64 * 0.05).sin();
+            changed.set_fixed(vin, v);
+            fresh.set_fixed(fresh_vin, v);
+            changed.step();
+            fresh.step();
+            assert_eq!(changed.voltage(out).to_bits(), fresh.voltage(fresh_out).to_bits(), "sample {i}");
         }
     }
 }
