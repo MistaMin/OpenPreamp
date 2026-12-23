@@ -532,6 +532,24 @@ fn a_still_window_paints_nothing() {
     assert_eq!(ed.damage(), Some(Vec::new()), "nothing moved");
 }
 
+/// A scale change repaints the whole frame, so the controls must not be cut to the damage before it.
+#[test]
+fn a_scale_change_after_small_damage_paints_every_control() {
+    let (mut ed, shared) = editor();
+    ed.render(1.0);
+    shared.note(OUTPUT, [0.3, 0.3], [-20.0, -20.0]);
+    ed.tick(1.0 / 30.0);
+    assert!(ed.damage().is_some_and(|d| !d.is_empty()), "the meter moved");
+    let got = ed.render(2.0).pixels.to_vec();
+
+    let (mut fresh, shared) = editor();
+    shared.note(OUTPUT, [0.3, 0.3], [-20.0, -20.0]);
+    fresh.tick(1.0 / 30.0);
+    let want = fresh.render(2.0).pixels.to_vec();
+    let wrong = got.iter().zip(&want).filter(|(a, b)| a != b).count();
+    assert_eq!(wrong, 0, "{wrong} pixels differ from a full repaint");
+}
+
 /// Every word in the window, in both layers: where it is and how big.
 fn words(ed: &mut OpenPreampEditor) -> Vec<(String, Rect, f32)> {
     let mut out = Vec::new();

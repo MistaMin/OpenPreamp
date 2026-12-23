@@ -26,6 +26,12 @@ const PARALLEL_MIN_AREA: u64 = 120_000;
 /// GoodLookin DRI's knob/draw state is process-wide, so painting and rasterising are serialised.
 static PAINT: Mutex<()> = Mutex::new(());
 
+#[cfg(test)]
+thread_local! {
+    /// Test seam: how many more threads this thread may start before spawning is refused.
+    static SPAWN_BUDGET: std::cell::Cell<usize> = const { std::cell::Cell::new(usize::MAX) };
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct RectI {
     x0: i64,
@@ -1764,23 +1770,33 @@ fn replay_region(pixels: &mut [u32], width: usize, prep: &ScenePrep, scissor: Re
         replay_band(region, width, y0 as i64, prep, scissor);
         return;
     }
-    // Fine horizontal bands, dealt round-robin so heavy upper and lower rows balance across cores.
+    // Fine horizontal bands in one shared queue, so every band is drawn by whichever thread is free,
+    // even when the OS refuses to start some of them; the calling thread works the queue too.
     let rows_per = rows.div_ceil(threads * 4).max(1);
     let chunks = rows.div_ceil(rows_per);
     let workers = threads.min(chunks);
-    let mut buckets: Vec<Vec<(&mut [u32], i64)>> = (0..workers).map(|_| Vec::new()).collect();
-    for (i, chunk) in region.chunks_mut(rows_per * width).enumerate() {
-        buckets[i % workers].push((chunk, (y0 + i * rows_per) as i64));
-    }
+    let queue = Mutex::new(region.chunks_mut(rows_per * width).enumerate().map(|(i, chunk)| (chunk, (y0 + i * rows_per) as i64)).collect::<Vec<_>>());
+    let drain = || loop {
+        let next = queue.lock().unwrap_or_else(|e| e.into_inner()).pop();
+        let Some((chunk, band_y)) = next else { break };
+        replay_band(chunk, width, band_y, prep, scissor);
+    };
+    let drain = &drain;
     std::thread::scope(|s| {
-        for bucket in buckets {
-            s.spawn(move || {
-                for (chunk, band_y) in bucket {
-                    replay_band(chunk, width, band_y, prep, scissor);
-                }
-            });
+        for _ in 1..workers {
+            spawn_band(s, drain);
         }
+        drain();
     });
+}
+
+/// Starts a band worker. A refused thread is harmless: its bands stay in the queue for the others.
+fn spawn_band<'scope, 'env>(s: &'scope std::thread::Scope<'scope, 'env>, work: impl FnOnce() + Send + 'scope) {
+    #[cfg(test)]
+    if SPAWN_BUDGET.with(|left| left.replace(left.get().saturating_sub(1))) == 0 {
+        return;
+    }
+    let _ = std::thread::Builder::new().spawn_scoped(s, work);
 }
 
 // ---- canvas ------------------------------------------------------------------------------------
@@ -1890,7 +1906,7 @@ impl Canvas {
         scale: f32,
         key: u64,
         paint_plates: impl FnOnce(&mut DrawList),
-        paint_live: impl FnOnce(&mut DrawList),
+        paint_live: impl FnOnce(&mut DrawList, bool),
         damage: Option<&[DamageRect]>,
     ) -> Frame<'_> {
         let _paint = PAINT.lock().unwrap_or_else(|e| e.into_inner());
@@ -1919,7 +1935,7 @@ impl Canvas {
             self.pixels.copy_from_slice(&self.layer);
         }
         self.list.clear();
-        paint_live(&mut self.list);
+        paint_live(&mut self.list, partial.is_none());
         let prep = prepare(self.list.scene(), scale, w, h, &mut self.glyphs);
         match &partial {
             None => {
@@ -1956,7 +1972,7 @@ mod tests {
         let mut expected = openplugin::dri::SceneCanvas::new(width, height);
         let want = sdk_frame(&mut expected, scale, |dl| dl.append(scene.clone()));
         let mut got = Canvas::new(width, height);
-        let have = got.render(scale, 1, |_| {}, |dl| dl.append(scene), None).pixels.to_vec();
+        let have = got.render(scale, 1, |_| {}, |dl, _| dl.append(scene), None).pixels.to_vec();
         assert_eq!(have.len(), want.len(), "frame size");
         if have != want {
             let first = have.iter().zip(&want).position(|(a, b)| a != b).unwrap();
@@ -2018,10 +2034,33 @@ mod tests {
             });
             let damage = if step == 0 { None } else { Some(vec![DamageRect::new(4.0, 4.0, 44.0, 26.0)]) };
             let got = canvas
-                .render(2.0, 7, |dl| dl.append(plate()), |dl| dl.append(live), damage.as_deref())
+                .render(2.0, 7, |dl| dl.append(plate()), |dl, _| dl.append(live), damage.as_deref())
                 .pixels
                 .to_vec();
             assert_eq!(got, full, "step {step}");
         }
+    }
+
+    #[test]
+    fn refused_threads_leave_every_band_drawn() {
+        let (w, h) = (400usize, 400usize);
+        let mut s = Scene::new();
+        s.fill_rect(Rect::new(0.0, 0.0, 400.0, 400.0), Color(0xff223344), Color(0xff112233), true);
+        for i in 0..12 {
+            let f = i as f32;
+            s.fill_ellipse(Rect::new(10.0 + f * 28.0, 10.0 + f * 25.0, 60.0, 50.0), Color(0xffaa2200), Color(0xff2200aa));
+            s.line(Point::new(0.0, f * 33.0), Point::new(400.0, 400.0 - f * 33.0), Color(0xccff8800), 3.0);
+        }
+        let prep = prepare(&s, 1.0, w, h, &mut HashMap::new());
+        let whole = RectI::new(0, w as i64, 0, h as i64);
+        let mut want = vec![BACKGROUND; w * h];
+        replay_region(&mut want, w, &prep, whole, false);
+        for budget in [0, 1, usize::MAX] {
+            SPAWN_BUDGET.with(|left| left.set(budget));
+            let mut got = vec![BACKGROUND; w * h];
+            replay_region(&mut got, w, &prep, whole, true);
+            assert!(got == want, "{budget} threads allowed: pixels differ from the single-threaded frame");
+        }
+        SPAWN_BUDGET.with(|left| left.set(usize::MAX));
     }
 }

@@ -981,12 +981,13 @@ impl Editor for OpenPreampEditor {
         self.collect_damage();
         let Self { canvas, damage, controls, skins, meters, ui, keys_active, size, .. } = self;
         let Some(skin) = skins.get(ui.model).or_else(|| skins.first()) else {
-            return canvas.render(scale, ui.model as u64, |_| {}, |_| {}, None);
+            return canvas.render(scale, ui.model as u64, |_| {}, |_, _| {}, None);
         };
         let view = paint::View { k: size.0 as f32 / W, skin, ui, meters, controls, keys_active: *keys_active };
         let rects = damage.pending().map(merged);
         let pending = rects.as_deref();
-        let frame = canvas.render(scale, ui.model as u64, |dl| paint::plates(dl, &view), |dl| paint::live(dl, &view, pending), pending);
+        // A full frame paints every control, so the damage that came before it must not cut any out.
+        let frame = canvas.render(scale, ui.model as u64, |dl| paint::plates(dl, &view), |dl, full| paint::live(dl, &view, if full { None } else { pending }), pending);
         damage.clear();
         frame
     }
