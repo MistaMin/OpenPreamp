@@ -336,9 +336,14 @@ impl OpenPreamp {
         }
         let (preamp, kernels, bank, reduced) = (&mut self.preamp, &mut self.kernels, &pr.bank, self.reduced.is_some());
         pr.multirate.process(io, frames, |up| {
+            if let ([l, r], true) = (&mut *up, reduced) {
+                let (ka, kb) = kernels.split_at_mut(1);
+                Kernel::process_block_pair(&mut ka[0], &mut kb[0], bank, l, r);
+                return;
+            }
             // A stereo pair on an HQ netlist steps its two circuit solvers together.
             if let ([l, r], false) = (&mut *up, reduced) {
-                if preamp.process_hq_pair(l, r) {
+                if preamp.process_pair(l, r) {
                     return;
                 }
             }

@@ -463,6 +463,64 @@ fn a_damaged_frame_equals_a_full_frame() {
 }
 
 #[test]
+fn every_ui_change_matches_a_full_frame() {
+    let mut steps: Vec<Step> = Vec::new();
+    for open in [false, true] {
+        if open {
+            steps.push(Box::new(|ed, _| meter_key(ed)));
+        }
+        for meter_type in 0..11 {
+            steps.push(Box::new(move |ed, _| ed.param_changed(idx::METER_TYPE, meter_type as f32)));
+        }
+    }
+    for weight in 0..6 {
+        steps.push(Box::new(move |ed, _| ed.param_changed(idx::METER_WEIGHTING, weight as f32)));
+    }
+    steps.push(Box::new(|ed, _| ed.param_changed(idx::METER_TYPE, 0.0)));
+    for mode in 0..2 {
+        steps.push(Box::new(move |ed, _| ed.param_changed(idx::METER_MODE, mode as f32)));
+    }
+    steps.push(Box::new(|ed, _| ed.param_changed(idx::METER_AES, 1.0)));
+    steps.push(Box::new(|ed, _| meter_key(ed)));
+    for param in [idx::MS, idx::BYPASS, idx::CUTS, idx::MONO, idx::GAIN_COMPENSATION, idx::LINK, idx::METER_SOURCE] {
+        for value in [1.0, 0.0] {
+            steps.push(Box::new(move |ed, _| ed.param_changed(param, value)));
+        }
+    }
+    for _ in 0..4 {
+        steps.push(Box::new(|ed, _| {
+            let (x, y) = middle(ENGINE_BUTTON);
+            click(ed, x, y);
+        }));
+    }
+    for value in 0..3 {
+        steps.push(Box::new(move |ed, _| ed.param_changed(idx::PAD, value as f32)));
+    }
+    for value in 1..4 {
+        steps.push(Box::new(move |ed, _| ed.param_changed(idx::OVERSAMPLING, value as f32)));
+    }
+    for (factor, rate, channels) in [(2, 44100.0, 2), (4, 96000.0, 1), (1, 48000.0, 2)] {
+        steps.push(Box::new(move |_, shared| shared.set_engine(factor, rate, channels)));
+    }
+
+    let (mut partial, partial_shared) = editor();
+    let (mut full, full_shared) = editor();
+    partial.render(1.0);
+    full.render(1.0);
+    for (n, step) in steps.iter().enumerate() {
+        step(&mut partial, &partial_shared);
+        step(&mut full, &full_shared);
+        full.damage.add_all();
+        let actual = partial.render(1.0);
+        let expected = full.render(1.0);
+        let wrong: Vec<(usize, usize)> = actual.pixels.iter().zip(expected.pixels).enumerate().filter(|(_, (a, b))| a != b).map(|(i, _)| (i % expected.width, i / expected.width)).collect();
+        let (x, y) = (wrong.iter().map(|p| p.0), wrong.iter().map(|p| p.1));
+        let bounds = (x.clone().min(), y.clone().min(), x.max(), y.max());
+        assert!(wrong.is_empty(), "step {n}: {} pixels differ within {bounds:?}", wrong.len());
+    }
+}
+
+#[test]
 fn a_still_window_paints_nothing() {
     let (mut ed, shared) = editor();
     shared.note(OUTPUT, [0.3, 0.3], [-20.0, -20.0]);
@@ -472,6 +530,24 @@ fn a_still_window_paints_nothing() {
     shared.note(OUTPUT, [0.3, 0.3], [-20.0, -20.0]);
     ed.tick(0.0);
     assert_eq!(ed.damage(), Some(Vec::new()), "nothing moved");
+}
+
+/// A scale change repaints the whole frame, so the controls must not be cut to the damage before it.
+#[test]
+fn a_scale_change_after_small_damage_paints_every_control() {
+    let (mut ed, shared) = editor();
+    ed.render(1.0);
+    shared.note(OUTPUT, [0.3, 0.3], [-20.0, -20.0]);
+    ed.tick(1.0 / 30.0);
+    assert!(ed.damage().is_some_and(|d| !d.is_empty()), "the meter moved");
+    let got = ed.render(2.0).pixels.to_vec();
+
+    let (mut fresh, shared) = editor();
+    shared.note(OUTPUT, [0.3, 0.3], [-20.0, -20.0]);
+    fresh.tick(1.0 / 30.0);
+    let want = fresh.render(2.0).pixels.to_vec();
+    let wrong = got.iter().zip(&want).filter(|(a, b)| a != b).count();
+    assert_eq!(wrong, 0, "{wrong} pixels differ from a full repaint");
 }
 
 /// Every word in the window, in both layers: where it is and how big.

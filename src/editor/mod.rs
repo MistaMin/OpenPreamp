@@ -11,6 +11,7 @@
 //! clicks here, because their keys are as wide as their words.
 
 mod paint;
+mod raster;
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -22,7 +23,7 @@ use openplugin::core::{Editor, EditorHost, EditorState, Frame};
 use openplugin::dri::goodlookindri::color::Color;
 use openplugin::dri::goodlookindri::design::{find_faceplate, Faceplate};
 use openplugin::dri::goodlookindri::looks::LookTable;
-use openplugin::dri::{Area, Control, ControlKind, ControlSet, DoubleClick, SceneCanvas};
+use openplugin::dri::{Area, Control, ControlKind, ControlSet, DoubleClick};
 
 use crate::dsp::meter;
 use crate::params::{idx, COUNT, PARAMS, TYPE_OFF};
@@ -626,7 +627,7 @@ pub struct OpenPreampEditor {
     last_model: usize,
     shared: Option<Arc<Shared>>,
     size: (u32, u32),
-    canvas: SceneCanvas,
+    canvas: raster::Canvas,
     damage: DamageTracker,
     skins: Vec<Skin>,
     meters: [MeterView; 2],
@@ -655,7 +656,7 @@ impl OpenPreampEditor {
             last_model: PARAMS[idx::TYPE].default as usize,
             shared: None,
             size: (W as u32, H as u32),
-            canvas: SceneCanvas::new(W, H),
+            canvas: raster::Canvas::new(W, H),
             damage: DamageTracker::new(),
             skins: skins(),
             meters: Default::default(),
@@ -805,6 +806,102 @@ impl OpenPreampEditor {
         [plates, dl.scene().clone()]
     }
 
+    fn damage_changed_ui(&mut self, before: Ui, now: Ui) {
+        let k = self.k();
+        let rect = |[x, y, w, h]: [f32; 4]| DamageRect::new(x * k, y * k, w * k, h * k);
+        let key = |r: [f32; 4]| {
+            let cell = paint::key_cell(k, (r[0] * k, r[1] * k, r[2] * k, r[3] * k));
+            DamageRect::new(cell.x, cell.y, cell.w, cell.h)
+        };
+        let knob = |i: usize| {
+            let cell = paint::knob_cell(k, &KNOBS[i]);
+            DamageRect::new(cell.x, cell.y, cell.w, cell.h)
+        };
+        let dial = |panel: [f32; 4]| {
+            let cell = paint::dial_cell(k, panel);
+            DamageRect::new(cell.x, cell.y, cell.w, cell.h)
+        };
+        let readout = |panel: [f32; 4]| {
+            let cell = paint::readout_cell(k, panel);
+            DamageRect::new(cell.x, cell.y, cell.w, cell.h)
+        };
+        let meter = (before.mode, before.weight, before.aes, before.legacy_meter) != (now.mode, now.weight, now.aes, now.legacy_meter);
+
+        if meter || before.ms != now.ms || before.source_input != now.source_input {
+            for [x, y, w, _] in METER_PANELS {
+                self.damage.add(rect([x, y, w - 110.0, 40.0]));
+            }
+        }
+        if meter {
+            for (panel, opener) in METER_PANELS.into_iter().zip(OPENERS) {
+                self.damage.add(key(opener));
+                self.damage.add(dial(panel));
+                self.damage.add(readout(panel));
+            }
+        } else if before.source_input != now.source_input {
+            for panel in METER_PANELS {
+                self.damage.add(readout(panel));
+            }
+        }
+        if before.ms != now.ms && !before.menu && !now.menu {
+            for [x, y, w, _] in paint::CHANNEL_PANELS {
+                self.damage.add(rect([x, y, w, 30.0]));
+            }
+        }
+
+        if before.menu != now.menu {
+            let mut menu = rect(MENU);
+            menu.x -= 4.0;
+            menu.y -= 4.0;
+            menu.w += 8.0;
+            menu.h += 8.0;
+            self.damage.add(menu);
+            for opener in OPENERS {
+                self.damage.add(key(opener));
+            }
+            for panel in paint::CHANNEL_PANELS {
+                self.damage.add(rect(panel));
+            }
+            if before.menu {
+                for i in 0..4 {
+                    self.damage.add(knob(i));
+                }
+            }
+        }
+
+        if (before.comp != now.comp || before.linked != now.linked || before.stereo != now.stereo) && !before.menu && !now.menu {
+            for ch in 0..2 {
+                let (input, output) = (KNOBS[ch * 2], KNOBS[ch * 2 + 1]);
+                let x0 = input.1 + input.3 * 1.5;
+                let x1 = output.1 - output.3 * 1.5;
+                self.damage.add(rect([x0 - 1.0, input.2 - 10.0, x1 - x0 + 2.0, 20.0]));
+            }
+        }
+
+        for (i, &(param, ..)) in KNOBS.iter().enumerate() {
+            if before.lively(param) != now.lively(param) && !(before.menu && now.menu && under_the_menu(param)) {
+                self.damage.add(knob(i));
+            }
+        }
+        for &(param, r, _) in &TOGGLES {
+            if before.lively(param) != now.lively(param) && (before.menu || now.menu || param != idx::METER_AES) {
+                self.damage.add(key(r));
+            }
+        }
+        for (i, bank) in BANKS.iter().enumerate() {
+            let shown = bank.show != Show::Menu || before.menu || now.menu;
+            if shown && (before.selected[i] != now.selected[i] || before.lively(bank.param) != now.lively(bank.param)) {
+                self.damage.add(key(bank.rect));
+            }
+        }
+        if before.engine != now.engine || before.lively(idx::ENGINE) != now.lively(idx::ENGINE) {
+            self.damage.add(key(ENGINE_BUTTON));
+        }
+        if before.engine_name() != now.engine_name() || before.adaa() != now.adaa() || before.factor != now.factor || before.rate != now.rate {
+            self.damage.add(rect([642.0, 656.0, 186.0, 16.0]));
+        }
+    }
+
     fn collect_damage(&mut self) {
         for id in self.controls.take_changed() {
             if let Some(rect) = self.controls.get(id).map(|c| self.reach(c)) {
@@ -815,8 +912,9 @@ impl OpenPreampEditor {
         let ui = Ui::of(&self.values, self.shared.as_deref(), self.menu);
         let pictures = self.meters.map(|m| m.picture(ui.mode, ui.source_input));
         match self.seen {
-            Some((seen, _)) if seen != ui => self.damage.add_all(),
-            Some((_, seen)) => {
+            Some((seen, _)) if seen.model != ui.model => self.damage.add_all(),
+            Some((before, seen)) => {
+                self.damage_changed_ui(before, ui);
                 for ((now, before), panel) in pictures.iter().zip(&seen).zip(METER_PANELS) {
                     let cells = [(now.0 != before.0, paint::dial_cell(k, panel)), ((now.1, now.2, now.3) != (before.1, before.2, before.3), paint::readout_cell(k, panel))];
                     for (_, cell) in cells.iter().filter(|c| c.0) {
@@ -883,12 +981,13 @@ impl Editor for OpenPreampEditor {
         self.collect_damage();
         let Self { canvas, damage, controls, skins, meters, ui, keys_active, size, .. } = self;
         let Some(skin) = skins.get(ui.model).or_else(|| skins.first()) else {
-            return canvas.frame(scale, |_| {});
+            return canvas.render(scale, ui.model as u64, |_| {}, |_, _| {}, None);
         };
         let view = paint::View { k: size.0 as f32 / W, skin, ui, meters, controls, keys_active: *keys_active };
         let rects = damage.pending().map(merged);
         let pending = rects.as_deref();
-        let frame = canvas.frame_damaged(scale, ui.model as u64, |dl| paint::plates(dl, &view), |dl| paint::live(dl, &view, pending), pending);
+        // A full frame paints every control, so the damage that came before it must not cut any out.
+        let frame = canvas.render(scale, ui.model as u64, |dl| paint::plates(dl, &view), |dl, full| paint::live(dl, &view, if full { None } else { pending }), pending);
         damage.clear();
         frame
     }
