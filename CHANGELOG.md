@@ -1,5 +1,12 @@
 # OpenPreamp version history
 
+## Unreleased
+
+- The plugin window is back: the 1.3.0 interface rebuilt on OpenPluginSDK, with one METER menu over the channel panels and MODEL / PAD / ENGINE buttons that step through their choices.
+- Faster DSP and editor. On full-scale noise, HQ output of FSF and N-Type differs from 1.4.0 by -26 to -51 dB; at -12 dBFS or at 96 kHz the difference is -145 dB or below. Everything else is bit-identical.
+- `scripts/sdk_env.sh` works when it is sourced from bash.
+- Linux: checked in REAPER 7.86 as CLAP, LV2 and VST3 (load, render, save and reopen, window). Known fault: in the LV2 window the meters stand still and the rate reads "HQ 1x / 48.0 kHz". Sound, controls and saved state are not affected; CLAP and VST3 are fine.
+
 ## 1.4.0 - 2026-11-29
 
 - Rebuild the plugin in Rust on OpenPluginSDK with the identity, parameters and state of 1.3.0; its sessions and automation load.

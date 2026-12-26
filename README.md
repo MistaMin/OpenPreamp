@@ -16,6 +16,8 @@ harmonics engine.
 - The Circuit engine keeps its anti-aliasing at 2x and 4x.
 - macOS, Windows and Linux builds from one source.
 
+**On `main`, not released yet:** the plugin window is back, and the DSP is faster. See [Unreleased](CHANGELOG.md#unreleased), including a known fault of the LV2 meters on Linux.
+
 ## Download
 
 | Platform | File | Formats |
@@ -91,7 +93,27 @@ calibration, latency, antialiasing and practical limits.
 
 ## Build from source
 
-Project source is **MIT licensed**. Clone with submodules:
+Project source is **MIT licensed**. The plugin is a Rust crate on
+[OpenPluginSDK](https://github.com/MistaMin/OpenPluginSDK), which is found next to this
+repository, in a `Dependencies` folder, or through `OPENPLUGIN_SDK=<path>`:
+
+```sh
+. scripts/sdk_env.sh
+cargo test --release
+"$SDK_DIR/scripts/build_plugin.sh" --manifest-path Cargo.toml --name OpenPreamp \
+  --bundle-id com.OpenGrid.OpenPreamp --manufacturer OpenGrid --ttl-bin lv2_ttl \
+  --editor --tail --formats clap,lv2 --out target/dist
+```
+
+On Linux use `build_plugin_linux.sh`. Without `--editor` the plugin has no window. The SDK's
+`docs/BUILD.md` lists what the other formats need. The plug-ins need the glibc of the system they
+are built on or newer, so release files are built on Ubuntu 22.04 by `native-builds.yml`.
+The SDK commit to use, and how to move to a newer one, is in the
+[release process](Docs/RELEASE_PROCESS.md#openpluginsdk-version).
+
+### The 1.3.0 C++ source
+
+The JUCE source of 1.3.0 is still in the tree. Clone with submodules:
 
 ```sh
 git clone --recurse-submodules https://github.com/MistaMin/OpenPreamp.git

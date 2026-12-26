@@ -1,5 +1,27 @@
 # OpenPreamp release process
 
+## OpenPluginSDK version
+
+OpenPreamp is built and checked against OpenPluginSDK `247999b` (1.0.0-beta). The version is held in
+four places, and they move together in one change:
+
+1. the SDK checkout on the build Mac, which every OpenPreamp worktree there shares;
+2. `OPENPLUGIN_SDK_REF` in `.github/workflows/native-builds.yml` (Windows and Linux);
+3. the SDK copy that the bit-identity gate builds with (`opt100x-evidence/vendor/sdk`, local);
+4. `Cargo.lock`, which records the SDK's version number, not its commit.
+
+`Cargo.lock` alone changes nothing: cargo rewrites it to match whichever SDK it finds, and
+`--locked` fails when the two disagree. The gate with its old SDK copy says nothing about a new
+SDK: build once with each, and compare the audio and the screenshots.
+
+## Release builds
+
+Pass `--editor` to the SDK's build script on every system; without it the plugin has no window.
+
+## Steps for the 1.3.0 C++ build
+
+The steps below were written for the JUCE build. Signing, notarization and publishing still apply.
+
 1. **Freeze the source.** Set VERSION, update CHANGELOG.md and RELEASE_NOTES.md,
    finish the saved design CSVs, and commit the source, screenshots and manual.
    Keep private reference documents, SDKs and AAX binaries out of Git history.
