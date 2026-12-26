@@ -9,6 +9,8 @@ extracted from HybridEQ. Four preamp models, two independent processing streams,
 and a compact resizable interface - without a parametric EQ or separate
 harmonics engine.
 
+> **Circuit files:** the component-level preamp circuits (`src/dsp/circuits.rs`, their files in `src/dsp/kernels` and `Source/DSP/*Circuit.h`) are not part of the public repository, so the public source does not build a complete plug-in on its own. The downloads are complete.
+
 ## Version 1.4.0
 
 - Rebuilt in Rust on OpenPluginSDK. Sessions and automation made with 1.3.0 load.
